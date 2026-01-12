@@ -1,0 +1,11 @@
+{
+    "json_datalist_path": null,
+    "data_base_dir": null,
+    "output_dir": null,
+    "dose_filename": null,
+    "brain_mask_filename": null,
+    "roi_mask_filename": null,
+    "trained_autoencoder_path": "./checkpoints/autoencoder.pt",
+    "trained_diff_model_path": "./checkpoints/unet.pt",
+    "trained_controlnet_path": "./checkpoints/controlnet.pt"
+}

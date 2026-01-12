@@ -1,0 +1,4 @@
+{
+    "trained_autoencoder_path": "./checkpoints/autoencoder.pt",
+    "trained_diff_model_path": "./checkpoints/unet.pt"
+}

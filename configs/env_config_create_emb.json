@@ -1,0 +1,5 @@
+{
+    "embedding_base_dir": null,
+    "json_datalist_path": null,
+    "trained_autoencoder_path": "./checkpoints/autoencoder.pt"
+}

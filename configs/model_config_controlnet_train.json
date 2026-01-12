@@ -1,0 +1,41 @@
+{
+    "controlnet_train": {
+        "batch_size": 4,
+        "cache_rate": 0.0,
+        "lr": 1e-4,
+        "n_epochs": 1000,
+        "weighted_loss_label": [
+            null
+        ],
+        "weighted_loss": 1,
+        "val_interval": 10,
+        "val_vis_num": 3,
+        "random_seed": 0
+    },
+    "controlnet_infer": {
+        "num_inference_steps": 10,
+        "autoencoder_sliding_window_infer_size": [
+            80,
+            80,
+            80
+        ],
+        "autoencoder_sliding_window_infer_overlap": 0.4,
+        "val_metrics": [
+            "mse",
+            "psnr",
+            "ssim"
+        ],
+        "test_metrics": [
+            "mse",
+            "psnr",
+            "ssim",
+            "dice",
+            "jac"
+        ],
+        "metrics_slice_range": [
+            42,
+            141
+        ],
+        "num_jacobians": 5
+    }
+}
