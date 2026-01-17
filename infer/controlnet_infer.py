@@ -207,12 +207,16 @@ def main(args: Namespace, rank: int, device: torch.device) -> None:
     random_seed = args.controlnet_infer["random_seed"]
     set_determinism(random_seed)
 
-    run_dir = Path(args.output_dir) / args.run_name
-    run_dir.mkdir(parents=True, exist_ok=True)
-    
-    # Save configuration
-    if rank == 0:
-        save_config(args, run_dir)
+    # If prev_run_dir given, use it directly (just recompute metrics)
+    # Otherwise create new run dir
+    if args.prev_run_dir:
+        run_dir = Path(args.prev_run_dir)
+        logger.info(f"Using existing run directory: {run_dir}")
+    else:
+        run_dir = Path(args.output_dir) / args.run_name
+        run_dir.mkdir(parents=True, exist_ok=True)
+        if rank == 0:
+            save_config(args, run_dir)
     
     pred_dir = run_dir / "predictions"
     
@@ -283,6 +287,7 @@ def main(args: Namespace, rank: int, device: torch.device) -> None:
         plot_predictions(
             run_dir=str(run_dir),
             args=args,
+            rank=rank,
             num_samples=1,
             logger=logger,
         )

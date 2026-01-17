@@ -221,12 +221,38 @@ def get_plot_prediction_inputs(
 def plot_predictions(
     run_dir: str,
     args: Namespace,
+    rank: int = 0,
     num_samples: int = None,
     logger: logging.Logger = None,
 ) -> list[dict[str, str]]:
-    pred_paths = list((Path(run_dir) / "predictions").glob("**/*.nii.gz"))
+    """Generate plots for predictions in a run directory.
+    
+    In distributed mode, partitions predictions across ranks.
+    
+    Args:
+        run_dir: Run directory containing predictions.
+        args: Namespace with required path configs.
+        rank: Process rank for distributed execution.
+        num_samples: Optional limit on number of samples to plot.
+        logger: Logger instance.
+        
+    Returns:
+        List of dicts with plot paths for each sample (local samples only).
+    """
+    import torch.distributed as dist
+    from monai.data import partition_dataset
+    
+    pred_paths = sorted(list((Path(run_dir) / "predictions").glob("**/*.nii.gz")))
     if num_samples:
         pred_paths = pred_paths[:num_samples]
+    
+    # Partition across ranks for distributed plotting
+    if dist.is_initialized():
+        pred_paths = partition_dataset(
+            data=pred_paths,
+            num_partitions=dist.get_world_size(),
+            even_divisible=False,
+        )[rank]
     
     plot_dir = Path(run_dir) / "plots"
     plot_dir.mkdir(exist_ok=True, parents=True)

@@ -295,6 +295,7 @@ def controlnet_train(args: Namespace, rank: int, device: torch.device) -> None:
                 prediction_plot_paths = plot_predictions(
                     run_dir=str(run_dir),
                     args=args,
+                    rank=rank,
                     num_samples=1,
                     logger=logger,
                 )
