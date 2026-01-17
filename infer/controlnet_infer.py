@@ -207,7 +207,7 @@ def main(args: Namespace, rank: int, device: torch.device) -> None:
     random_seed = args.controlnet_infer["random_seed"]
     set_determinism(random_seed)
 
-    run_dir = Path("./runs") / args.run_name
+    run_dir = Path(args.output_dir) / args.run_name
     run_dir.mkdir(parents=True, exist_ok=True)
     
     # Save configuration

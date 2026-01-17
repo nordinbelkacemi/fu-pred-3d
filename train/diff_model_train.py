@@ -127,8 +127,8 @@ def diff_model_train(args: Namespace, rank: int, device: torch.device) -> None:
         device=device
     )
     
-    unet = torch.nn.SyncBatchNorm.convert_sync_batchnorm(unet)
     if dist.is_initialized():
+        unet = torch.nn.SyncBatchNorm.convert_sync_batchnorm(unet)
         unet = DDP(unet, device_ids=[device], find_unused_parameters=False)
     
     autoencoder = load_autoencoder(

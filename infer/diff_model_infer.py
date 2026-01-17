@@ -137,7 +137,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Diffusion Model Inference")
     parser.add_argument("--env_config", type=str, default="./configs/env_config_diff_model_infer.json")
     parser.add_argument("--model_config", type=str, default="./configs/model_config_diff_model_train.json")
-    parser.add_argument("--model_def", type=str, default="./configs/config_maisi.json")
+    parser.add_argument("--model_def", type=str, default="./configs/config_maisi3d-rflow.json")
     parser.add_argument("--output_path", type=str, required=True)
     args = parser.parse_args()
     

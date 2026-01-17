@@ -13,6 +13,7 @@
         "random_seed": 0
     },
     "controlnet_infer": {
+        "random_seed": 0,
         "num_inference_steps": 10,
         "autoencoder_sliding_window_infer_size": [
             80,
