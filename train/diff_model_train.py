@@ -74,24 +74,10 @@ def train_one_epoch(
 
         if amp:
             grad_scaler.scale(loss).backward()
-
-            if dist.is_initialized():
-                for param in unet.parameters():
-                    if param.grad is not None:
-                        dist.all_reduce(param.grad.data, op=dist.ReduceOp.SUM)
-                        param.grad.data /= dist.get_world_size()
-
             grad_scaler.step(optimizer)
             grad_scaler.update()
         else:
             loss.backward()
-
-            if dist.is_initialized():
-                for param in unet.parameters():
-                    if param.grad is not None:
-                        dist.all_reduce(param.grad.data, op=dist.ReduceOp.SUM)
-                        param.grad.data /= dist.get_world_size()
-
             optimizer.step()
 
         lr_scheduler.step()
@@ -114,7 +100,8 @@ def diff_model_train(args: Namespace, rank: int, device: torch.device) -> None:
         rank (int): Process rank.
         device (torch.device): Device to use for training.
     """
-    run_dir = Path(f"./runs/{args.run_name}")
+    set_determinism(seed=args.diffusion_unet_train["random_seed"])
+    run_dir = Path(args.output_dir) / args.run_name
     
     if rank == 0:
         run = setup_wandb_run(
@@ -140,7 +127,6 @@ def diff_model_train(args: Namespace, rank: int, device: torch.device) -> None:
         device=device
     )
     
-    # Apply SyncBatchNorm and DDP for distributed training
     unet = torch.nn.SyncBatchNorm.convert_sync_batchnorm(unet)
     if dist.is_initialized():
         unet = DDP(unet, device_ids=[device], find_unused_parameters=False)
@@ -226,11 +212,6 @@ def diff_model_train(args: Namespace, rank: int, device: torch.device) -> None:
 
     if rank == 0:
         run.finish()
-
-
-def main(args, rank, device):
-    set_determinism(seed=args.diffusion_unet_train["random_seed"])
-    diff_model_train(args, rank, device)
 
 
 if __name__ == "__main__":

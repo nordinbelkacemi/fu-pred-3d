@@ -49,10 +49,11 @@ python -m data.configure_paths \
     --output_dir <output_dir> \
     --img_filename <img_filename> \
     --brain_mask_filename <brain_mask_filename> \
-    --roi_mask_filename <roi_mask_filename>
+    --roi_mask_filename <roi_mask_filename> \
+    --dose_filename <dose_filename>
 ```
 
-Where `data_base_dir` is the path to the dataset (as shown above in the dataset structure), `output_dir` is the path to the output directory (for training and inference runs), `img_filename` is the name of the image file, `brain_mask_filename` is the name of the brain mask file, and `roi_mask_filename` is the name of the region-of-interest (tumor mask) file.
+Where `data_base_dir` is the path to the dataset (as shown above in the dataset structure), `output_dir` is the path to the output directory (for training and inference runs), `img_filename` is the name of the image file, `brain_mask_filename` is the name of the brain mask file, `roi_mask_filename` is the name of the region-of-interest (tumor mask) file, and `dose_filename` is the name of the dose file.
 
 > [!WARNING]  
 > Training runs can consume a lot of disk space, make sure the output directory has enough space to store multiple model checkpoints.

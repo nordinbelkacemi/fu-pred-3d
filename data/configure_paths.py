@@ -7,7 +7,8 @@ python -m data.configure_paths \
     --output_dir <output_dir> \
     --img_filename T1.nii.gz \
     --brain_mask_filename BrainExtractionMask.nii.gz \
-    --roi_mask_filename ContrastEnhancedMask-ONCO.nii.gz
+    --roi_mask_filename ContrastEnhancedMask-ONCO.nii.gz \
+    --dose_filename DoseMap.nii.gz
 """
 
 import argparse
@@ -31,7 +32,8 @@ def configure_paths(
     img_filename: str,
     brain_mask_filename: str,
     roi_mask_filename: str,
-    env_config_paths: list[str] = ENV_CONFIG_PATHS,
+    dose_filename: str,
+    env_config_paths: list[str] | None = None,
 ) -> None:
     """
     Update environment config files with new data and output paths.
@@ -42,16 +44,21 @@ def configure_paths(
         img_filename: Name of the image file.
         brain_mask_filename: Name of the brain mask file.
         roi_mask_filename: Name of the ROI mask file.
+        dose_filename: Name of the dose file.
         env_config_paths: List of environment config file paths to update.
                          Defaults to all environment configs in configs/.
     """
+    if env_config_paths is None:
+        env_config_paths = ENV_CONFIG_PATHS
+
     config_vars = {
         "data_base_dir": Path(data_base_dir).resolve(),
-        "embedding_base_dir": Path(data_base_dir).parent / f"{data_base_dir.parent.name}_emb",
+        "embedding_base_dir": Path(data_base_dir).parent / f"{Path(data_base_dir).name}_emb",
         "output_dir": Path(output_dir).resolve(),
         "img_filename": img_filename,
         "brain_mask_filename": brain_mask_filename,
         "roi_mask_filename": roi_mask_filename,
+        "dose_filename": dose_filename,
     }
     
     for config_path in env_config_paths:
@@ -85,6 +92,7 @@ if __name__ == "__main__":
     parser.add_argument("--img_filename", type=str, required=True)
     parser.add_argument("--brain_mask_filename", type=str, required=True)
     parser.add_argument("--roi_mask_filename", type=str, required=True)
+    parser.add_argument("--dose_filename", type=str, required=True)
     parser.add_argument("--env_config_paths", type=str, nargs="*", default=None)
     args = parser.parse_args()
 
@@ -95,4 +103,5 @@ if __name__ == "__main__":
         img_filename=args.img_filename,
         brain_mask_filename=args.brain_mask_filename,
         roi_mask_filename=args.roi_mask_filename,
+        dose_filename=args.dose_filename,
     )

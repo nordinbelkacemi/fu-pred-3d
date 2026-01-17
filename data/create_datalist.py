@@ -44,6 +44,14 @@ ENV_CONFIG_PATHS = {
 }
 
 
+def require_exists(paths):
+    if not isinstance(paths, list):
+        paths = [paths]
+    for path in paths:
+        if not path.exists():
+            raise ValueError(f"File not found: {path}")
+
+
 def update_config(config_path: str, json_datalist_path: str) -> None:
     with open(config_path, "r") as f:
         config = json.load(f)
@@ -139,14 +147,11 @@ def create_unconditional_datalist(patient_data, args):
                 included_sessions.append(session_dir.name)
                     
                 img_path = session_dir / args.img_filename
-                emb_path = Path(str(img_path).replace(args.data_base_dir, args.embedding_base_dir).replace(".nii.gz", "_emb.nii.gz"))
-                
                 roi_mask_path = session_dir / args.roi_mask_filename
-                if not roi_mask_path.exists():
-                    raise ValueError(f"ROI mask not found at {roi_mask_path}")
                 brain_mask_path = session_dir / args.brain_mask_filename
-                if not brain_mask_path.exists():
-                    raise ValueError(f"Brain mask not found at {brain_mask_path}")
+                require_exists([img_path, roi_mask_path, brain_mask_path])
+                
+                emb_path = Path(str(img_path).replace(args.data_base_dir, args.embedding_base_dir).replace(".nii.gz", "_emb.nii.gz"))
                 
                 datalist["train"].append({
                     "image": str(img_path),
@@ -186,6 +191,8 @@ def create_conditional_datalist(patient_data, args):
             
             dose_path = patient_dir / args.dose_filename
             baseline_path = session_dirs[0] / args.img_filename
+            require_exists([dose_path, baseline_path])
+            
             baseline_emb_path = Path(str(baseline_path).replace(args.data_base_dir, args.embedding_base_dir).replace(".nii.gz", "_emb.nii.gz"))
             
             included_sessions = []
@@ -196,11 +203,10 @@ def create_conditional_datalist(patient_data, args):
                 included_sessions.append(session_dir.name)
                     
                 fu_path = session_dir / args.img_filename
-                fu_emb_path = Path(str(fu_path).replace(args.data_base_dir, args.embedding_base_dir).replace(".nii.gz", "_emb.nii.gz"))
-                
                 roi_mask_path = session_dir / args.roi_mask_filename
-                if not roi_mask_path.exists():
-                    raise ValueError(f"ROI mask not found at {roi_mask_path}")
+                require_exists([fu_path, roi_mask_path])
+
+                fu_emb_path = Path(str(fu_path).replace(args.data_base_dir, args.embedding_base_dir).replace(".nii.gz", "_emb.nii.gz"))
 
                 datalist[split].append({
                     "image": str(fu_path),
