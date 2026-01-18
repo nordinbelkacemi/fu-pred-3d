@@ -243,8 +243,8 @@ def plot_predictions(
         logger.info(f"Making plots for prediction... ({i + 1}/{len(plot_datalist)})")
 
         pred_path = Path(sample["pred"])
-        predictions_dir = Path(run_dir) / "predictions"
-        relative_path = pred_path.relative_to(predictions_dir)
+        pred_dir = Path(run_dir) / "predictions"
+        relative_path = pred_path.relative_to(pred_dir)
         
         # Create subdirectories in plot_dir matching prediction structure
         plot_subdir = plot_dir / relative_path.parent

@@ -208,8 +208,6 @@ def main(args: Namespace, rank: int, device: torch.device) -> None:
         if rank == 0:
             save_config(args, run_dir)
     
-    pred_dir = run_dir / "predictions"
-    
     _, _, test_dataloader = get_controlnet_dataloaders(
         json_datalist_path=args.json_datalist_path,
         args=args,
@@ -248,7 +246,7 @@ def main(args: Namespace, rank: int, device: torch.device) -> None:
             recon_model=recon_model,
             dataloader=test_dataloader,
             noise_scheduler=noise_scheduler,
-            output_dir=pred_dir,
+            output_dir=run_dir / "predictions",
             device=device,
             args=args,
         )

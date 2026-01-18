@@ -258,15 +258,13 @@ def controlnet_train(args: Namespace, rank: int, device: torch.device) -> None:
                 )
                 logger.info(f"Running validation for epoch {epoch}")
             
-            output_dir = run_dir / "predictions"
-            
             controlnet_infer_dataset(
                 controlnet=unwrap_ddp(controlnet),
                 unet=unet,
                 recon_model=recon_model,
                 dataloader=val_loader,
                 noise_scheduler=noise_scheduler,
-                output_dir=output_dir,
+                output_dir=run_dir / "predictions",
                 device=device,
                 args=args,
             )
