@@ -40,15 +40,10 @@ def load_data(paths: dict) -> dict:
     return loader(paths)
 
 
-def flatten_metric_paths(sample: dict, metrics: list) -> dict:
-    """Flatten nested metric_input_paths into a single dict.
+def flatten_metric_input_paths(sample: dict, metrics: list) -> dict:
+    """Flattens entry in output of get_eval_datalist().
     
-    Args:
-        sample: Eval datalist sample with nested metric paths
-        metrics: List of Metric instances
-        
-    Returns:
-        Flat dict with all metric_input_paths merged
+    `{metric_name: {"pred_and_data_paths": {"gt": ..., "pred": ...}, "metric_input_paths": {"gt_seg": ..., "pred_seg": ...}}} -> {"gt": ..., "pred": ..., "gt_seg": ..., "pred_seg": ...}`
     """
     paths = {}
     for metric in metrics:

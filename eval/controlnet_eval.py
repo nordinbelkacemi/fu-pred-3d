@@ -13,7 +13,7 @@ import numpy as np
 
 from .metrics import METRICS_REGISTRY
 from .metrics_inputs import get_eval_datalist, compute_metrics_inputs
-from .utils import load_data, gather_results, flatten_metric_paths
+from .utils import load_data, gather_results, flatten_metric_input_paths
 
 
 def get_metrics_means(results_df: pd.DataFrame) -> dict[str, float]:
@@ -100,12 +100,13 @@ def compute_metrics(
     for idx, sample in enumerate(datalist):
         logger.info(f"Computing metrics for sample {idx + 1}/{len(datalist)}")
         
-        paths = flatten_metric_paths(sample, metrics)
+        paths = flatten_metric_input_paths(sample, metrics)
         data = load_data(paths)
         
         result = {}
         for metric in metrics:
             result.update(metric.compute(data))
+        
         results.append(result)
     
     return results

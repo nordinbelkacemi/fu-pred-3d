@@ -16,19 +16,8 @@ def get_eval_datalist(
     run_dir: str,
     metric_names: list[str],
 ) -> list[dict]:
-    """Build datalist with paths for each metric.
-    
-    Each sample in the returned datalist contains a dict per metric with
-    pred_and_gt_paths and metric_input_paths.
-    
-    Args:
-        datalist: Original datalist from training/testing JSON.
-        data_base_dir: Base directory of the dataset.
-        run_dir: Run directory containing predictions.
-        metric_names: List of metric names to compute (e.g., ["mse", "dice"]).
-        
-    Returns:
-        List of dicts where each dict has format:
+    """
+    Returns list of dicts where each dict has format:
         {metric_name: {"pred_and_gt_paths": {...}, "metric_input_paths": {...}}, ...}
     """
     metrics = [METRICS_REGISTRY[name]() for name in metric_names]
@@ -48,13 +37,7 @@ def compute_metrics_inputs(
     metric_names: list[str],
     logger: Logger,
 ) -> None:
-    """Compute metric inputs (segmentations, jacobians, etc.) for all samples.
-    
-    Args:
-        datalist: Metrics input datalist from get_metrics_input_datalist().
-        metric_names: List of metric names.
-        logger: Logger instance.
-    """
+    """Compute metric inputs (segmentations, jacobians, etc.) for all samples."""
     metrics = [METRICS_REGISTRY[name]() for name in metric_names]
     
     for sample in datalist:
