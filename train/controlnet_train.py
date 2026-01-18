@@ -176,7 +176,6 @@ def controlnet_train(args: Namespace, rank: int, device: torch.device) -> None:
         logger.info(f"[config] trained_diff_model_path -> {args.trained_diff_model_path}.")
         logger.info(f"[config] trained_controlnet_path -> {args.trained_controlnet_path}.")
 
-    # Override conditioning_embedding_in_channels based on mode
     args.controlnet_def["conditioning_embedding_in_channels"] = 1 if args.mode == "embed" else 2
 
     autoencoder = load_autoencoder(
@@ -272,30 +271,24 @@ def controlnet_train(args: Namespace, rank: int, device: torch.device) -> None:
                 args=args,
             )
             
-            # Compute validation metrics
-            val_metrics = args.controlnet_infer["val_metrics"]
-            val_datalist = val_loader.dataset.data[:args.num_samples] if args.num_samples else val_loader.dataset.data
-            
-            results_df = evaluate_predictions(
-                datalist=val_datalist,
-                data_base_dir=args.data_base_dir,
+            metrics_df = evaluate_predictions(
+                dataloader=val_loader,
                 run_dir=str(run_dir),
-                metrics=val_metrics,
+                metrics=args.controlnet_infer["val_metrics"],
                 prev_run_dir=None,
-                rank=rank,
+                args=args,
                 logger=logger,
             )
             
-            # Log validation metrics and prediction plots to wandb
             if rank == 0:
-                save_metrics(results_df, run_dir / "metrics.csv")
+                save_metrics(metrics_df, run_dir / "metrics.csv")
                 logger.info(f"Metrics saved to {run_dir / 'metrics.csv'}")
 
-                metrics_means = get_metrics_means(results_df)
+                metrics_means = get_metrics_means(metrics_df)
                 prediction_plot_paths = plot_predictions(
+                    dataloader=val_loader,
                     run_dir=str(run_dir),
                     args=args,
-                    rank=rank,
                     num_samples=1,
                     logger=logger,
                 )

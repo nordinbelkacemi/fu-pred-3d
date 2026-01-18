@@ -41,7 +41,6 @@ def get_items(datalist: dict, args: Namespace) -> list:
     items = []
     num_samples = 0
 
-    # get emb_keys of a sample (all of them have the same set of keys)
     first_sample =  datalist[list(datalist.keys())[0]][0]
     emb_keys = [key for key in first_sample if "_emb" in key]
     
@@ -79,7 +78,6 @@ def prepare_data(
     if rank == 0:
         logger.info(f"Creating {len(items)} new embedding(s)")
 
-    # Partition dataset for distributed processing
     if dist.is_initialized():
         dataset = partition_dataset(
             data=items,
@@ -101,7 +99,6 @@ def prepare_data(
 
     cache_rate = args.create_embeddings["cache_rate"]
 
-    # Create Dataset and DataLoader
     dataset = CacheDataset(dataset, transforms, cache_rate=cache_rate, num_workers=4)
     loader = DataLoader(dataset, num_workers=4, batch_size=1, shuffle=False)
     

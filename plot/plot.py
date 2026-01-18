@@ -1,4 +1,3 @@
-import argparse
 from argparse import Namespace
 from pathlib import Path
 import logging
@@ -8,7 +7,6 @@ import os
 import numpy as np
 from matplotlib import gridspec
 
-from utils.diff_model_setting import setup_logging, load_configs
 from utils.visualizer import get_roi_mask_center_indices
 from monai.transforms import LoadImage
 
@@ -168,103 +166,87 @@ def plot_prediction(
     logger.info(f"Saved medical imaging figure to {output_path}")
     plt.close(fig)
 
-
-def get_plot_prediction_inputs(
-    pred_path: Path,
+def get_plot_datalist(
+    datalist: list[dict],
     run_dir: str,
     args: Namespace,
-    use_roi: bool = False
-) -> dict:
-    """
-    Convert a prediction path to kwargs for plot_prediction.
+) -> list[dict]:
+    """Transform dataloader datalist into format needed for plotting.
+    
+    Uses paths directly from datalist instead of globbing/path construction.
     
     Args:
-        pred_path: Absolute path to the prediction .nii.gz file.
-        run_dir: Run directory path (predictions are in run_dir/predictions/).
+        datalist: Datalist from dataloader.dataset.data (already partitioned).
+        run_dir: Run directory containing predictions.
         args: Namespace with data_base_dir, dose_filename, brain_mask_filename, roi_mask_filename.
-        use_roi: If True, compute slice indices from ROI mask center.
-    
+        
     Returns:
-        Dict with file_paths_dict, mask_path, and slice_indices.
+        List of dicts with keys: pred, gt, baseline, dose, brain_mask, roi_mask
     """
-    # Get relative path from predictions dir (e.g., sub-XX/ses-XX/T1.nii.gz)
-    predictions_dir = Path(run_dir) / "predictions"
-    relative_path = pred_path.relative_to(predictions_dir)
+    pred_dir = Path(run_dir) / "predictions"
+    plot_datalist = []
     
-    # Replace pred dir with data base dir to get GT path
-    gt_path = Path(args.data_base_dir) / relative_path
-    session_dir = gt_path.parent
-    patient_dir = session_dir.parent
-
-    baseline_path = patient_dir / "ses-01" / relative_path.name
-    dose_path = patient_dir / args.dose_filename
-    brain_mask_path = session_dir / args.brain_mask_filename
-    roi_mask_path = session_dir / args.roi_mask_filename
-
-    slice_indices = None
-    if use_roi:
-        roi_mask = LoadImage(ensure_channel_first=True)(roi_mask_path).squeeze()
-        i, j, k = get_roi_mask_center_indices(roi_mask)
-        slice_indices = {"axial": k} 
+    for sample in datalist:
+        gt_path = Path(sample["image"])
+        relative_path = gt_path.relative_to(Path(args.data_base_dir))
+        pred_path = pred_dir / relative_path
+        
+        session_dir = gt_path.parent
+        patient_dir = session_dir.parent
+        
+        plot_datalist.append({
+            "pred": str(pred_path),
+            "gt": str(gt_path),
+            "baseline": sample["baseline"],
+            "dose": sample["dose"],
+            "brain_mask": str(session_dir / args.brain_mask_filename),
+            "roi_mask": sample["roi_mask"],
+        })
     
-    return {
-        "file_paths_dict": {
-            "Baseline Scan": str(baseline_path),
-            "Dose Map": str(dose_path),
-            "Real Follow Up Scan": str(gt_path),
-            "Predicted Follow Up Scan": str(pred_path),
-        },
-        "mask_path": str(brain_mask_path),
-        "slice_indices": slice_indices,
-    }
+    return plot_datalist
+
 
 def plot_predictions(
+    dataloader,
     run_dir: str,
     args: Namespace,
-    rank: int = 0,
     num_samples: int = None,
     logger: logging.Logger = None,
 ) -> list[dict[str, str]]:
-    """Generate plots for predictions in a run directory.
+    """Generate plots for predictions using dataloader's datalist.
     
-    In distributed mode, partitions predictions across ranks.
+    The dataloader is already partitioned.
     
     Args:
+        dataloader: DataLoader with dataset.data as the datalist.
         run_dir: Run directory containing predictions.
         args: Namespace with required path configs.
-        rank: Process rank for distributed execution.
         num_samples: Optional limit on number of samples to plot.
         logger: Logger instance.
         
     Returns:
         List of dicts with plot paths for each sample (local samples only).
     """
-    import torch.distributed as dist
-    from monai.data import partition_dataset
-    
-    pred_paths = sorted(list((Path(run_dir) / "predictions").glob("**/*.nii.gz")))
+    datalist = dataloader.dataset.data
     if num_samples:
-        pred_paths = pred_paths[:num_samples]
+        datalist = datalist[:num_samples]
     
-    # Partition across ranks for distributed plotting
-    if dist.is_initialized():
-        pred_paths = partition_dataset(
-            data=pred_paths,
-            num_partitions=dist.get_world_size(),
-            even_divisible=False,
-        )[rank]
+    plot_datalist = get_plot_datalist(datalist, run_dir, args)
     
     plot_dir = Path(run_dir) / "plots"
     plot_dir.mkdir(exist_ok=True, parents=True)
     
-    logger.info(f"Making plots for {len(pred_paths)} predictions")
+    logger.info(f"Making plots for {len(plot_datalist)} predictions")
 
     plot_paths_list = []
-    for i, pred_path in enumerate(pred_paths):
-        logger.info(f"Making plots for prediction... ({i + 1}/{len(pred_paths)})")
+    for i, sample in enumerate(plot_datalist):
+        logger.info(f"Making plots for prediction... ({i + 1}/{len(plot_datalist)})")
 
+        pred_path = Path(sample["pred"])
+        predictions_dir = Path(run_dir) / "predictions"
+        relative_path = pred_path.relative_to(predictions_dir)
+        
         # Create subdirectories in plot_dir matching prediction structure
-        relative_path = pred_path.relative_to(Path(run_dir) / "predictions")
         plot_subdir = plot_dir / relative_path.parent
         plot_subdir.mkdir(exist_ok=True, parents=True)
 
@@ -273,29 +255,34 @@ def plot_predictions(
             "tumor_slices": str(plot_dir / relative_path).replace(".nii.gz", "_t.png"),
         }
 
-        plot_prediction_inputs = get_plot_prediction_inputs(pred_path, run_dir, args)
-        plot_prediction(**plot_prediction_inputs, output_path=plot_paths["middle_slices"], logger=logger)
+        # Build plot_prediction inputs from sample
+        file_paths_dict = {
+            "Baseline Scan": sample["baseline"],
+            "Dose Map": sample["dose"],
+            "Real Follow Up Scan": sample["gt"],
+            "Predicted Follow Up Scan": sample["pred"],
+        }
+        
+        plot_prediction(
+            file_paths_dict=file_paths_dict,
+            mask_path=sample["brain_mask"],
+            output_path=plot_paths["middle_slices"],
+            logger=logger,
+        )
 
-        plot_prediction_inputs_t = get_plot_prediction_inputs(pred_path, run_dir, args, use_roi=True)
-        plot_prediction(**plot_prediction_inputs_t, output_path=plot_paths["tumor_slices"], logger=logger)
+        # Tumor-centered slice
+        roi_mask = LoadImage(ensure_channel_first=True)(sample["roi_mask"]).squeeze()
+        _, _, k = get_roi_mask_center_indices(roi_mask)
+        
+        plot_prediction(
+            file_paths_dict=file_paths_dict,
+            mask_path=sample["brain_mask"],
+            output_path=plot_paths["tumor_slices"],
+            slice_indices={"axial": k},
+            logger=logger,
+        )
         
         plot_paths_list.append(plot_paths)
     
     return plot_paths_list
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Prediction plots")
-    parser.add_argument("--env_config", default="./configs/env_config_controlnet_infer.json")
-    parser.add_argument("--run_dir", type=str, required=True)
-    parser.add_argument("--num_samples", type=int, default=None)
-
-    args = parser.parse_args()
-    load_configs(args, [args.env_config])
-
-    logger = setup_logging("plotting")
-    plot_predictions(
-        run_dir=args.run_dir,
-        args=args,
-        num_samples=args.num_samples,
-        logger=logger,
-    )

@@ -4,7 +4,6 @@ from monai.data.dataloader import DataLoader
 import argparse
 from argparse import Namespace
 import gc
-import json
 from pathlib import Path
 import time
 
@@ -68,16 +67,11 @@ def controlnet_infer(
     logger.info(f"Baseline: {baseline.meta['filename_or_obj'][0]}")
     logger.info(f"Dose: {dose.meta['filename_or_obj'][0]}")
     
-    # Choose baseline input based on mode
-    # - concat: use raw baseline (same shape as dose)
-    # - embed: use baseline embedding (different shape, added in latent space)
     baseline_input = baseline if args.mode == "concat" else baseline_emb
 
-    # Generate random noise with same shape as latent
     noise = torch.randn_like(baseline_emb)
     logger.info(f"noise: {noise.device}, {noise.dtype}, {noise.shape}, {type(noise)}")
 
-    # Set up noise scheduler timesteps
     noise_scheduler.set_timesteps(
         num_inference_steps=args.controlnet_infer["num_inference_steps"],
         input_img_size_numel=torch.prod(torch.tensor(noise.shape[2:])),
@@ -109,7 +103,6 @@ def controlnet_infer(
 
             img, _ = noise_scheduler.step(model_output, t, img, next_t)
 
-        # Clean up intermediate variables
         del (
             unet_inputs,
             controlnet_inputs,
@@ -122,7 +115,6 @@ def controlnet_infer(
         gc.collect()
         torch.cuda.empty_cache()
 
-        # Reconstruct from latent
         inferer = SlidingWindowInferer(
             roi_size=args.controlnet_infer["autoencoder_sliding_window_infer_size"],
             sw_batch_size=1,
@@ -207,8 +199,6 @@ def main(args: Namespace, rank: int, device: torch.device) -> None:
     random_seed = args.controlnet_infer["random_seed"]
     set_determinism(random_seed)
 
-    # If prev_run_dir given, use it directly (just recompute metrics)
-    # Otherwise create new run dir
     if args.prev_run_dir:
         run_dir = Path(args.prev_run_dir)
         logger.info(f"Using existing run directory: {run_dir}")
@@ -220,22 +210,14 @@ def main(args: Namespace, rank: int, device: torch.device) -> None:
     
     pred_dir = run_dir / "predictions"
     
-    # Load datalist for evaluation
-    with open(args.json_datalist_path, "r") as f:
-        datalist = json.load(f)
-    test_datalist = datalist["test"][:args.num_samples] if args.num_samples else datalist["test"]
+    _, _, test_dataloader = get_controlnet_dataloaders(
+        json_datalist_path=args.json_datalist_path,
+        args=args,
+        rank=rank,
+        logger=logger,
+    )
     
-    # Run inference only if no prev_run_dir
     if not args.prev_run_dir:
-        # Get dataloader for inference
-        _, _, test_dataloader = get_controlnet_dataloaders(
-            json_datalist_path=args.json_datalist_path,
-            args=args,
-            rank=rank,
-            logger=logger,
-        )
-        
-        # Override conditioning_embedding_in_channels based on mode
         args.controlnet_def["conditioning_embedding_in_channels"] = 1 if args.mode == "embed" else 2
         
         unet = load_diff_model(
@@ -272,12 +254,11 @@ def main(args: Namespace, rank: int, device: torch.device) -> None:
         )
     
     results_df = evaluate_predictions(
-        datalist=test_datalist,
-        data_base_dir=args.data_base_dir,
+        dataloader=test_dataloader,
         run_dir=str(run_dir),
         metrics=args.controlnet_infer["test_metrics"],
         prev_run_dir=args.prev_run_dir,
-        rank=rank,
+        args=args,
         logger=logger,
     )
 
@@ -285,10 +266,9 @@ def main(args: Namespace, rank: int, device: torch.device) -> None:
         save_metrics(results_df, run_dir / "metrics.csv")
         logger.info(f"Metrics saved to {run_dir / 'metrics.csv'}")
         plot_predictions(
+            dataloader=test_dataloader,
             run_dir=str(run_dir),
             args=args,
-            rank=rank,
-            num_samples=1,
             logger=logger,
         )
 
