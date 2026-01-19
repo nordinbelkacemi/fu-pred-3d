@@ -17,25 +17,16 @@ from .utils import load_data, gather_results, flatten_metric_input_paths
 
 
 def get_metrics_means(results_df: pd.DataFrame) -> dict[str, float]:
-    """Extract mean values from results DataFrame as dict.
-    
-    Args:
-        results_df: DataFrame from compute_metrics() with mean row.
-        
-    Returns:
-        Dict mapping metric names to mean values.
+    """
+    Returns e.g. `{'mse': 0.001, 'psnr': 0.9}`, corresponding to the mean row
+    (which is the second to last row of `results_df`)
     """
     mean_row = results_df.iloc[-2]  # Second to last row is mean
     return {col: mean_row[col] for col in mean_row.index if col != "image"}
 
 
 def save_metrics(results_df: pd.DataFrame, output_path: Path) -> None:
-    """Save metrics DataFrame to CSV.
-    
-    Args:
-        results_df: DataFrame from compute_metrics().
-        output_path: Path to save CSV file.
-    """
+    """Save metrics DataFrame to csv"""
     output_path.parent.mkdir(parents=True, exist_ok=True)
     results_df.to_csv(output_path, index=False, float_format="%.4f")
 
