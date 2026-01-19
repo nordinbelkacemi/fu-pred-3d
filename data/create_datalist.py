@@ -188,6 +188,9 @@ def create_conditional_datalist(patient_data, args):
             fu_times = patient_info["fu_times"]
             exclude = patient_info["exclude"]
             patient_dir = patient_info["patient_dir"]
+
+            if exclude[0]:
+                continue
             
             dose_path = patient_dir / args.dose_filename
             baseline_path = session_dirs[0] / args.img_filename
