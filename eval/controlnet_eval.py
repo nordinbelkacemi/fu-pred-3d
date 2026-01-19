@@ -22,7 +22,7 @@ def get_metrics_means(results_df: pd.DataFrame) -> dict[str, float]:
     (which is the second to last row of `results_df`)
     """
     mean_row = results_df.iloc[-2]  # Second to last row is mean
-    return {col: mean_row[col] for col in mean_row.index if col != "image"}
+    return {col: mean_row[col] for col in mean_row.index if col != "pred_path"}
 
 
 def save_metrics(results_df: pd.DataFrame, output_path: Path) -> None:
@@ -94,7 +94,7 @@ def compute_metrics(
         paths = flatten_metric_input_paths(sample, metrics)
         data = load_data(paths)
         
-        result = {}
+        result = {"pred_path": paths["pred"]}
         for metric in metrics:
             result.update(metric.compute(data))
         
@@ -104,11 +104,11 @@ def compute_metrics(
 
 
 def add_mean_std_rows(results: list[dict]) -> pd.DataFrame:
-    mean_dict = {"image": "mean"}
-    std_dict = {"image": "std"}
+    mean_dict = {"pred_path": "mean"}
+    std_dict = {"pred_path": "std"}
     
     for key in results[0].keys():
-        if key != "image":
+        if key != "pred_path":
             vals = [res[key] for res in results if key in res and res[key] is not None]
             if vals:
                 mean_dict[key] = np.mean(vals)
