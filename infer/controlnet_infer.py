@@ -279,7 +279,7 @@ if __name__ == "__main__":
     parser.add_argument("--num_samples", type=int, default=None)
     parser.add_argument("--prev_run_dir", type=str, default=None)
     parser.add_argument("--mode", type=str, required=True, choices=["embed", "concat"])
-    parser.add_argument("--run_name", type=str, required=True)
+    parser.add_argument("--run_name", type=str)
     args = parser.parse_args()
     
     load_configs(args, [args.env_config, args.model_config, args.model_def])
