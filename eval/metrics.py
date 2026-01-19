@@ -1,12 +1,8 @@
-"""Extensible metrics system for ControlNet evaluation.
-
-This module provides a base Metric class and registry pattern for adding new metrics.
-Each metric defines its file paths and computation logic.
-"""
-
+from __future__ import annotations
 from abc import ABC, abstractmethod
 from logging import Logger
 from pathlib import Path
+from typing import ClassVar
 
 from torchmetrics.functional import (
     mean_squared_error as mse,
@@ -19,15 +15,6 @@ from torchmetrics.functional.image import (
 from torchmetrics.functional.segmentation import dice_score as dice
 
 
-METRICS_REGISTRY: dict[str, type["Metric"]] = {}
-
-
-def register_metric(cls):
-    """Decorator to register a metric class."""
-    METRICS_REGISTRY[cls.name] = cls
-    return cls
-
-
 class Metric(ABC):
     """Base class for metrics.
     
@@ -37,18 +24,28 @@ class Metric(ABC):
     - get_paths(): Returns pred_and_data_paths and metric_input_paths
     - compute_inputs(): Computes metric inputs from pred/gt (default: no-op)
     - compute(): Computes metric from loaded data
+    
+    Subclasses are automatically registered via __init_subclass__.
     """
+    _registry: ClassVar[dict[str, type[Metric]]] = {}
+    
     name: str
     output_dir: str | None = None
     
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        if hasattr(cls, "name"):
+            Metric._registry[cls.name] = cls
+    
+    @classmethod
+    def get(cls, name: str) -> type[Metric]:
+        """Get a registered metric class by name."""
+        return cls._registry[name]
+    
     def get_paths(self, sample: dict, run_dir: str, data_base_dir: str) -> dict:
-        """Return paths needed for this metric.
-        
-        Default implementation returns pred/gt paths. Override for metrics that
-        need separate metric inputs (e.g., segmentations, jacobians).
-        
-        Returns:
-            {"pred_and_data_paths": {...}, "metric_input_paths": {...}}
+        """Return paths needed for this metric:
+        `{"pred_and_data_paths": {...}, "metric_input_paths": {...}}`
+        where `pred_and_data_paths` are paths to files needed to compute the `metric_input_paths`.
         """
         gt_path = Path(sample["image"])
         relative_path = gt_path.relative_to(Path(data_base_dir))
@@ -67,7 +64,6 @@ class Metric(ABC):
         """Compute metric from loaded data and return {metric_name: value}."""
 
 
-@register_metric
 class MSE(Metric):
     name = "mse"
     
@@ -75,7 +71,6 @@ class MSE(Metric):
         return {"mse": mse(data["pred"], data["gt"]).item()}
 
 
-@register_metric
 class PSNR(Metric):
     name = "psnr"
     
@@ -83,7 +78,6 @@ class PSNR(Metric):
         return {"psnr": psnr(data["pred"], data["gt"], data_range=1.0).item()}
 
 
-@register_metric
 class SSIM(Metric):
     name = "ssim"
     
@@ -94,7 +88,6 @@ class SSIM(Metric):
         return {"ssim": ssim(pred_ssim, gt_ssim).item()}
 
 
-@register_metric
 class Dice(Metric):
     name = "dice"
     output_dir = "segmentations"
@@ -140,7 +133,6 @@ class Dice(Metric):
         }
 
 
-@register_metric
 class JacobianMAE(Metric):
     name = "jac_mae"
     output_dir = "jacobians"

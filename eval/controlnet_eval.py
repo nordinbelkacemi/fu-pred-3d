@@ -11,7 +11,7 @@ import pandas as pd
 import torch.distributed as dist
 import numpy as np
 
-from .metrics import METRICS_REGISTRY
+from .metrics import Metric
 from .metrics_inputs import get_eval_datalist, compute_metrics_inputs
 from .utils import load_data, gather_results, flatten_metric_input_paths
 
@@ -94,7 +94,7 @@ def compute_metrics(
     
     Loads all required files once per sample, then passes loaded data to each metric.
     """
-    metrics = [METRICS_REGISTRY[name]() for name in metric_names]
+    metrics = [Metric.get(name)() for name in metric_names]
     
     results = []
     for idx, sample in enumerate(datalist):

@@ -7,7 +7,7 @@ This module provides functionality to:
 
 from logging import Logger
 
-from .metrics import METRICS_REGISTRY
+from .metrics import Metric
 
 
 def get_eval_datalist(
@@ -20,7 +20,7 @@ def get_eval_datalist(
     Returns list of dicts where each dict has format:
         {metric_name: {"pred_and_gt_paths": {...}, "metric_input_paths": {...}}, ...}
     """
-    metrics = [METRICS_REGISTRY[name]() for name in metric_names]
+    metrics = [Metric.get(name)() for name in metric_names]
     metrics_datalist = []
     
     for sample in datalist:
@@ -38,7 +38,7 @@ def compute_metrics_inputs(
     logger: Logger,
 ) -> None:
     """Compute metric inputs (segmentations, jacobians, etc.) for all samples."""
-    metrics = [METRICS_REGISTRY[name]() for name in metric_names]
+    metrics = [Metric.get(name)() for name in metric_names]
     
     for sample in datalist:
         for metric in metrics:
