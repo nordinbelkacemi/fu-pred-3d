@@ -18,7 +18,7 @@ def get_eval_datalist(
 ) -> list[dict]:
     """
     Returns list of dicts where each dict has format:
-        {metric_name: {"pred_and_gt_paths": {...}, "metric_input_paths": {...}}, ...}
+        {metric_name: {"pred_and_data_paths": {...}, "metric_input_paths": {...}}, ...}
     """
     metrics = [Metric.get(name)() for name in metric_names]
     metrics_datalist = []
@@ -44,7 +44,7 @@ def compute_metrics_inputs(
         for metric in metrics:
             paths = sample[metric.name]
             metric.compute_inputs(
-                paths["pred_and_gt_paths"],
+                paths["pred_and_data_paths"],
                 paths["metric_input_paths"],
                 logger,
             )
