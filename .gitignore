@@ -5,5 +5,4 @@ venv
 checkpoints
 wandb
 runs
-**/*.sif
-**/*.png
+configs
