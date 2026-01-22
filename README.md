@@ -27,6 +27,38 @@ Create a wandb account, get an API key from https://wandb.ai/authorize and add i
 export WANDB_API_KEY=<your_api_key>
 ```
 
+### 0.3 Neuro Container
+
+Model evaluation requires a specific container environment (with tools like FreeSurfer, FSL, ANTs) in the form of a .sif file which is we run with apptainer. We provide a script to build this container automatically.
+
+> [INFO]
+> If the container is already built and you have the .sif file, all you have to do is install apptainer and set the `NEURO_CONTAINER_PATH` environment variable to the path of the .sif file:
+>
+> ```bash
+> export NEURO_CONTAINER_PATH=/path/to/your/container.sif
+> ```
+>
+> and you can skip the installation process described below.
+
+#### Prerequisites
+
+Before running the builder, ensure you have the following installed:
+
+1.  **Docker** (to build the image)
+    *   Install Docker Desktop
+2.  **Apptainer** (used to run the final `.sif` image)
+    *   [Installation Instructions](https://apptainer.org/docs/admin/main/installation.html) - for instance if on ubuntu, you can check this section: https://apptainer.org/docs/admin/main/installation.html#install-ubuntu-packages
+3.  **FreeSurfer License**
+    *   Registration is free, [get it here](https://surfer.nmr.mgh.harvard.edu/registration.html) and save the `license.txt` file you get by email to your computer.
+
+#### Installation (:warning: high disk space usage peaking at ~30GB in output directory, may take up to 1 hour for the script to run)
+
+```bash
+./build_container.sh --output_dir /path/to/storage --license_path /path/to/my_license.txt
+```
+
+If you don't provide the `output_dir` and `license_path` arguments, the script will use the default values: `$HOME/neuro_software` and `./license.txt`, respectively.
+
 ## 1. Prepare Data and Configs
 
 ### 1.1 Dataset Format and Configs

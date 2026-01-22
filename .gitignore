@@ -1,7 +1,7 @@
-# Ignore entire folders
 **/__pycache__
 venv
 .vscode
 checkpoints
 wandb
 runs
+**/license.txt
