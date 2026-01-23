@@ -4,11 +4,12 @@ from monai.data.dataloader import DataLoader
 import argparse
 from argparse import Namespace
 import gc
+import nibabel as nib
+import numpy as np
 from pathlib import Path
 import time
-
-import numpy as np
 import torch
+
 from monai.inferers import SlidingWindowInferer
 from monai.transforms import ResizeWithPadOrCrop
 from monai.utils import set_determinism
@@ -63,7 +64,6 @@ def controlnet_infer(
     baseline_emb = sample["baseline_emb"].to(device)                # [1, C, H, W, D] - Baseline embeddings
     baseline = sample["baseline"].to(device)                        # [1, C, H, W, D] - Raw baseline images
     fu_time = sample["fu_time"].to(device).unsqueeze(-1)            # [1, 1] - Follow-up time
-    baseline_affine = sample["baseline"].meta["affine"][0].numpy()
 
     logger.info(f"Baseline: {baseline.meta['filename_or_obj'][0]}")
     logger.info(f"Dose: {dose.meta['filename_or_obj'][0]}")
@@ -135,6 +135,8 @@ def controlnet_infer(
         logger.info(f"Completed denoising + decoding in {end_time - start_time:.2f} seconds")
 
         torch.cuda.empty_cache()
+    
+    baseline_affine = nib.load(baseline.meta["filename_or_obj"][0]).affine
 
     return output, baseline_affine
 
