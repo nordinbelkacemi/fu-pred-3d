@@ -469,7 +469,7 @@ def get_roi_mask(roi_mask_path: str, dim: tuple[int, int, int]) -> Tensor:
         return torch.ones((1, 1, *dim))
 
 
-def save_image(data: np.ndarray, output_path: str) -> None:
+def save_image(data: np.ndarray, output_path: str, affine: np.ndarray = np.eye(4)) -> None:
     """
     Save the generated synthetic image to a file.
 
@@ -477,7 +477,7 @@ def save_image(data: np.ndarray, output_path: str) -> None:
         data (np.ndarray): Synthetic image data.
         output_path (str): Path to save the output image.
     """
-    new_image = nib.Nifti1Image(data.astype(np.float32), affine=np.eye(4))
+    new_image = nib.Nifti1Image(data.astype(np.float32), affine=affine)
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     nib.save(new_image, output_path)
 

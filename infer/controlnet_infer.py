@@ -59,10 +59,11 @@ def controlnet_infer(
     Returns:
         Generated synthetic image as numpy array.
     """
-    dose = sample["dose"].to(device)                        # [1, C, H, W, D] - Dose maps
-    baseline_emb = sample["baseline_emb"].to(device)        # [1, C, H, W, D] - Baseline embeddings
-    baseline = sample["baseline"].to(device)                # [1, C, H, W, D] - Raw baseline images
-    fu_time = sample["fu_time"].to(device).unsqueeze(-1)    # [1, 1] - Follow-up time
+    dose = sample["dose"].to(device)                                # [1, C, H, W, D] - Dose maps
+    baseline_emb = sample["baseline_emb"].to(device)                # [1, C, H, W, D] - Baseline embeddings
+    baseline = sample["baseline"].to(device)                        # [1, C, H, W, D] - Raw baseline images
+    fu_time = sample["fu_time"].to(device).unsqueeze(-1)            # [1, 1] - Follow-up time
+    baseline_affine = sample["baseline"].meta["affine"][0].numpy()
 
     logger.info(f"Baseline: {baseline.meta['filename_or_obj'][0]}")
     logger.info(f"Dose: {dose.meta['filename_or_obj'][0]}")
@@ -135,7 +136,7 @@ def controlnet_infer(
 
         torch.cuda.empty_cache()
 
-    return output
+    return output, baseline_affine
 
 
 def controlnet_infer_dataset(
@@ -170,7 +171,7 @@ def controlnet_infer_dataset(
     for idx, sample in enumerate(dataloader):
         logger.info(f"Processing sample {idx + 1}/{len(dataloader)}")
 
-        output = controlnet_infer(
+        output, affine = controlnet_infer(
             sample=sample,
             controlnet=controlnet,
             unet=unet,
@@ -182,8 +183,8 @@ def controlnet_infer_dataset(
         )
 
         output_path = get_pred_path(sample, output_dir)
-        save_image(output, str(output_path))
-        logger.info(f"Saved output to {output_path}") 
+        save_image(output, str(output_path), affine)
+        logger.info(f"Saved output to {output_path}")
 
 
 def main(args: Namespace, rank: int, device: torch.device) -> None:

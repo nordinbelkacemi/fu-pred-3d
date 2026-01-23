@@ -4,6 +4,8 @@ from logging import Logger
 from pathlib import Path
 from typing import ClassVar
 
+from eval.utils import run_apptainer_cmd
+
 from torchmetrics.functional import (
     mean_squared_error as mse,
     mean_absolute_error as mae,
@@ -108,9 +110,16 @@ class Dice(Metric):
         }
     
     def compute_inputs(self, pred_and_data_paths, metric_input_paths, logger):
-        logger.info("Computing segmentations (TODO: implement with external tool)")
-        # TODO: Run segmentation on pred_and_data_paths["pred"] and pred_and_data_paths["gt"]
-        # Save to metric_input_paths["pred_seg"] and metric_input_paths["gt_seg"]
+        """Run FSL FAST segmentation on pred and gt images."""
+        for input_key, output_key in [("pred", "pred_seg"), ("gt", "gt_seg")]:
+            input_path = pred_and_data_paths[input_key]
+            output_path = Path(metric_input_paths[output_key])
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            
+            basename = str(output_path).replace("_seg.nii.gz", "")
+            cmd = ["fast", "-o", basename, input_path]
+            run_apptainer_cmd(cmd, logger)
+            logger.info(f"Saved {output_key} to {output_path}")
     
     def compute(self, data):
         pred_seg = data["pred_seg"].long()
@@ -154,6 +163,25 @@ class JacobianMAE(Metric):
                 "gt_jac": str(jac_dir / f"{stem}_gt_jac.nii.gz"),
             },
         }
+
+    def _compute_inputs_1(self, pred_and_data_paths, metric_input_paths, logger):
+        baseline_path = pred_and_data_paths["baseline"]
+        for input_key, output_key in [("pred", "pred_jac"), ("gt", "gt_jac")]:
+            input_path = pred_and_data_paths[input_key]
+            output_path = Path(metric_input_paths[output_key])
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            
+            # mri_synthmorph -t 02_to_00.mgz --threads 10 COIM0027_FU00_T1_skullstrip.nii.gz COIM0027_FU02_T1_skullstrip.nii.gz
+            # mri_convert 02_to_00.nii.gz 02_to_00.mgz
+            # mri_jacobian -l 02_to_00.mgz COIM0027_FU00_T1_skullstrip.nii.gz  02_to_00_logJac.mgz
+            # mri_convert 02_to_00_logJac.mgz 02_to_00_logJac.nii.gz
+            cmds = [
+                ["mri_synthmorph", "-t", output_path.with_suffix(".mgz"), "--threads", "10", baseline_path, "--mov", input_path],
+                ["mri_convert", output_path, output_path.with_suffix(".mgz")],
+                ["mri_jacobian", output_path.with_suffix(".mgz"), input_path, output_path.with_suffix("_jac.mgz")],
+                ["mri_convert", output_path.with_suffix("_logJac.mgz"), output_path],
+            ]
+            run_apptainer_cmd(cmds, logger)
     
     def compute_inputs(self, pred_and_data_paths, metric_input_paths, logger):
         logger.info("Computing jacobians (TODO: implement with external tool)")

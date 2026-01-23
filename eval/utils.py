@@ -1,3 +1,5 @@
+import subprocess
+import os
 import torch.distributed as dist
 
 from monai.transforms import (
@@ -54,3 +56,19 @@ def gather_results(results: list[dict]) -> list[dict]:
         gathered.extend(r)
 
     return gathered
+
+
+def run_apptainer_cmd(cmd: list[str], logger=None):
+    """Runs `apptainer exec $NEURO_CONTAINER_PATH <cmd>`."""
+    container_path = os.getenv("NEURO_CONTAINER_PATH")
+    if not container_path:
+        raise EnvironmentError(
+            "NEURO_CONTAINER_PATH environment variable is not set. "
+            "See README for container installation."
+        )
+    
+    full_cmd = ["apptainer", "exec", container_path] + cmd
+    if logger:
+        logger.info(f"Running: {' '.join(full_cmd)}")
+    
+    subprocess.run(full_cmd, check=True, capture_output=True)

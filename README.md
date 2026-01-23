@@ -59,6 +59,12 @@ Before running the builder, ensure you have the following installed:
 
 If you don't provide the `output_dir` and `license_path` arguments, the script will use the default values: `$HOME/neuro_software` and `./license.txt`, respectively.
 
+Finally, set the NEURO_CONTAINER_PATH envorinment variable:
+
+```bash
+export NEURO_CONTAINER_PATH=/path/to/your/container.sif
+```
+
 ## 1. Prepare Data and Configs
 
 ### 1.1 Dataset Format and Configs
