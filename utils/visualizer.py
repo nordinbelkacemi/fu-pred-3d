@@ -156,101 +156,101 @@ def save_baseline_dose_gt_pred_plot(logger, baseline_path, dose_path, gt_path, p
     plt.close()
 
 
-def make_metrics_latex_tables(logger, csv_path_or_df, out_txt_path="metrics_tables.txt"):
-    """
-    Generate pretty plain-text and LaTeX tables for MSE/PSNR/SSIM and Dice scores
-    from a metrics CSV or DataFrame. Saves both to a text file.
-    """
-    if isinstance(csv_path_or_df, str):
-        df = pd.read_csv(csv_path_or_df)
-    else:
-        df = csv_path_or_df.copy()
-    mean_row = df[df['image'] == 'mean'].iloc[0]
-    std_row = df[df['image'] == 'std'].iloc[0]
+# def make_metrics_latex_tables(logger, csv_path_or_df, out_txt_path="metrics_tables.txt"):
+#     """
+#     Generate pretty plain-text and LaTeX tables for MSE/PSNR/SSIM and Dice scores
+#     from a metrics CSV or DataFrame. Saves both to a text file.
+#     """
+#     if isinstance(csv_path_or_df, str):
+#         df = pd.read_csv(csv_path_or_df)
+#     else:
+#         df = csv_path_or_df.copy()
+#     mean_row = df[df['image'] == 'mean'].iloc[0]
+#     std_row = df[df['image'] == 'std'].iloc[0]
 
-    # --- Table 1: MSE, PSNR, SSIM ---
-    metrics_2d = ['mse_2d', 'psnr_2d', 'ssim_2d']
-    metrics_3d = ['mse_3d', 'psnr_3d', 'ssim_3d']
-    header1 = ["Method", "MSE", "PSNR", "SSIM"]
+#     # --- Table 1: MSE, PSNR, SSIM ---
+#     metrics_2d = ['mse_2d', 'psnr_2d', 'ssim_2d']
+#     metrics_3d = ['mse_3d', 'psnr_3d', 'ssim_3d']
+#     header1 = ["Method", "MSE", "PSNR", "SSIM"]
 
-    def fmt(mean, std):
-        return f"{float(mean):.3f} ± {float(std):.3f}"
+#     def fmt(mean, std):
+#         return f"{float(mean):.3f} ± {float(std):.3f}"
 
-    # Pretty table data
-    pretty_rows1 = [
-        ["Baseline", "-", "-", "-"],
-        ["MAISI (2D tested)"] + [fmt(mean_row[m], std_row[m]) for m in metrics_2d],
-        ["MAISI (3D tested)"] + [fmt(mean_row[m], std_row[m]) for m in metrics_3d],
-    ]
-    pretty_table1 = tabulate(pretty_rows1, headers=header1, tablefmt="grid")
+#     # Pretty table data
+#     pretty_rows1 = [
+#         ["Baseline", "-", "-", "-"],
+#         ["MAISI (2D tested)"] + [fmt(mean_row[m], std_row[m]) for m in metrics_2d],
+#         ["MAISI (3D tested)"] + [fmt(mean_row[m], std_row[m]) for m in metrics_3d],
+#     ]
+#     pretty_table1 = tabulate(pretty_rows1, headers=header1, tablefmt="grid")
 
-    # LaTeX table data
-    latex_rows1 = [
-        "Baseline & - & - & - \\\\",
-        "MAISI (2D tested) & " + " & ".join(f"{float(mean_row[m]):.3f} $\\pm$ {float(std_row[m]):.3f}" for m in metrics_2d) + " \\\\",
-        "MAISI (3D tested) & " + " & ".join(f"{float(mean_row[m]):.3f} $\\pm$ {float(std_row[m]):.3f}" for m in metrics_3d) + " \\\\"
-    ]
-    table1 = [
-        "\\begin{tabular}{lccc}",
-        "\\toprule",
-        "Method & MSE & PSNR & SSIM \\\\",
-        "\\midrule",
-        *latex_rows1,
-        "\\bottomrule",
-        "\\end{tabular}"
-    ]
+#     # LaTeX table data
+#     latex_rows1 = [
+#         "Baseline & - & - & - \\\\",
+#         "MAISI (2D tested) & " + " & ".join(f"{float(mean_row[m]):.3f} $\\pm$ {float(std_row[m]):.3f}" for m in metrics_2d) + " \\\\",
+#         "MAISI (3D tested) & " + " & ".join(f"{float(mean_row[m]):.3f} $\\pm$ {float(std_row[m]):.3f}" for m in metrics_3d) + " \\\\"
+#     ]
+#     table1 = [
+#         "\\begin{tabular}{lccc}",
+#         "\\toprule",
+#         "Method & MSE & PSNR & SSIM \\\\",
+#         "\\midrule",
+#         *latex_rows1,
+#         "\\bottomrule",
+#         "\\end{tabular}"
+#     ]
 
-    # --- Table 2: Dice ---
-    dice_cols_2d = ['dice_2d_bg', 'dice_2d_csf', 'dice_2d_gm', 'dice_2d_wm']
-    dice_cols_3d = ['dice_3d_bg', 'dice_3d_csf', 'dice_3d_gm', 'dice_3d_wm']
-    header2 = ["Method", "BG", "CSF", "GM", "WM", "All"]
+#     # --- Table 2: Dice ---
+#     dice_cols_2d = ['dice_2d_bg', 'dice_2d_csf', 'dice_2d_gm', 'dice_2d_wm']
+#     dice_cols_3d = ['dice_3d_bg', 'dice_3d_csf', 'dice_3d_gm', 'dice_3d_wm']
+#     header2 = ["Method", "BG", "CSF", "GM", "WM", "All"]
 
-    def mean_of_means(means, stds):
-        mean_val = sum(float(m) for m in means) / len(means)
-        std_val = (sum(float(s)**2 for s in stds) / len(stds))**0.5
-        return fmt(mean_val, std_val)
+#     def mean_of_means(means, stds):
+#         mean_val = sum(float(m) for m in means) / len(means)
+#         std_val = (sum(float(s)**2 for s in stds) / len(stds))**0.5
+#         return fmt(mean_val, std_val)
 
-    # Pretty table data
-    pretty_rows2 = [
-        ["Baseline", "-", "-", "-", "-", "-"],
-        ["MAISI (2D tested)"] + [fmt(mean_row[m], std_row[m]) for m in dice_cols_2d] +
-            [mean_of_means([mean_row[m] for m in dice_cols_2d], [std_row[m] for m in dice_cols_2d])],
-        ["MAISI (3D tested)"] + [fmt(mean_row[m], std_row[m]) for m in dice_cols_3d] +
-            [mean_of_means([mean_row[m] for m in dice_cols_3d], [std_row[m] for m in dice_cols_3d])],
-    ]
-    pretty_table2 = tabulate(pretty_rows2, headers=header2, tablefmt="grid")
+#     # Pretty table data
+#     pretty_rows2 = [
+#         ["Baseline", "-", "-", "-", "-", "-"],
+#         ["MAISI (2D tested)"] + [fmt(mean_row[m], std_row[m]) for m in dice_cols_2d] +
+#             [mean_of_means([mean_row[m] for m in dice_cols_2d], [std_row[m] for m in dice_cols_2d])],
+#         ["MAISI (3D tested)"] + [fmt(mean_row[m], std_row[m]) for m in dice_cols_3d] +
+#             [mean_of_means([mean_row[m] for m in dice_cols_3d], [std_row[m] for m in dice_cols_3d])],
+#     ]
+#     pretty_table2 = tabulate(pretty_rows2, headers=header2, tablefmt="grid")
 
-    # LaTeX table data
-    latex_rows2 = [
-        "Baseline & - & - & - & - & - \\\\",
-        "MAISI (2D tested) & " + " & ".join(f"{float(mean_row[m]):.3f} $\\pm$ {float(std_row[m]):.3f}" for m in dice_cols_2d) +
-            f" & {mean_of_means([mean_row[m] for m in dice_cols_2d], [std_row[m] for m in dice_cols_2d]).replace('±', '$\\pm$')}" + " \\\\",
-        "MAISI (3D tested) & " + " & ".join(f"{float(mean_row[m]):.3f} $\\pm$ {float(std_row[m]):.3f}" for m in dice_cols_3d) +
-            f" & {mean_of_means([mean_row[m] for m in dice_cols_3d], [std_row[m] for m in dice_cols_3d]).replace('±', '$\\pm$')}" + " \\\\"
-    ]
-    table2 = [
-        "\\begin{tabular}{lccccc}",
-        "\\toprule",
-        "Method & BG & CSF & GM & WM & All \\\\",
-        "\\midrule",
-        *latex_rows2,
-        "\\bottomrule",
-        "\\end{tabular}"
-    ]
+#     # LaTeX table data
+#     latex_rows2 = [
+#         "Baseline & - & - & - & - & - \\\\",
+#         "MAISI (2D tested) & " + " & ".join(f"{float(mean_row[m]):.3f} $\\pm$ {float(std_row[m]):.3f}" for m in dice_cols_2d) +
+#             f" & {mean_of_means([mean_row[m] for m in dice_cols_2d], [std_row[m] for m in dice_cols_2d]).replace('±', '$\\pm$')}" + " \\\\",
+#         "MAISI (3D tested) & " + " & ".join(f"{float(mean_row[m]):.3f} $\\pm$ {float(std_row[m]):.3f}" for m in dice_cols_3d) +
+#             f" & {mean_of_means([mean_row[m] for m in dice_cols_3d], [std_row[m] for m in dice_cols_3d]).replace('±', '$\\pm$')}" + " \\\\"
+#     ]
+#     table2 = [
+#         "\\begin{tabular}{lccccc}",
+#         "\\toprule",
+#         "Method & BG & CSF & GM & WM & All \\\\",
+#         "\\midrule",
+#         *latex_rows2,
+#         "\\bottomrule",
+#         "\\end{tabular}"
+#     ]
 
-    # --- Save to file ---
-    with open(out_txt_path, "w") as f:
-        f.write(pretty_table1)
-        f.write("\n\n")
-        f.write(pretty_table2)
-        f.write("\n\n")
-        f.write("Code for latex tables:\n\n")
-        f.write("\n".join(table1))
-        f.write("\n\n")
-        f.write("\n".join(table2))
-    logger.info(f"Pretty and LaTeX tables saved to {out_txt_path}")
+#     # --- Save to file ---
+#     with open(out_txt_path, "w") as f:
+#         f.write(pretty_table1)
+#         f.write("\n\n")
+#         f.write(pretty_table2)
+#         f.write("\n\n")
+#         f.write("Code for latex tables:\n\n")
+#         f.write("\n".join(table1))
+#         f.write("\n\n")
+#         f.write("\n".join(table2))
+#     logger.info(f"Pretty and LaTeX tables saved to {out_txt_path}")
 
-    return pretty_table1 + "\n\n" + pretty_table2 + "\n\nCode for latex tables:\n\n" + "\n".join(table1) + "\n\n" + "\n".join(table2)
+#     return pretty_table1 + "\n\n" + pretty_table2 + "\n\nCode for latex tables:\n\n" + "\n".join(table1) + "\n\n" + "\n".join(table2)
 
 
 def plot_nifti_columns(

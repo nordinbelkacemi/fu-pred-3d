@@ -4,4 +4,5 @@ venv
 checkpoints
 wandb
 runs
+slurm
 **/license.txt
