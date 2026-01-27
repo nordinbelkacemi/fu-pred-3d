@@ -108,8 +108,6 @@ def controlnet_infer(
             unet_inputs,
             controlnet_inputs,
             model_output,
-            dose,
-            baseline,
             down_block_res_samples,
             mid_block_res_sample,
         )
