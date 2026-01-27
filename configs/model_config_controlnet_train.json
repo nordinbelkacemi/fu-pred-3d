@@ -29,9 +29,7 @@
         "test_metrics": [
             "mse",
             "psnr",
-            "ssim",
-            "dice",
-            "jac"
+            "ssim"
         ],
         "metrics_slice_range": [
             42,
