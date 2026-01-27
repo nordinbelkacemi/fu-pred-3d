@@ -1,9 +1,9 @@
 {
     "controlnet_train": {
-        "batch_size": 4,
+        "batch_size": 16,
         "cache_rate": 0.0,
         "lr": 1e-4,
-        "n_epochs": 1000,
+        "n_epochs": 2000,
         "weighted_loss_label": [
             null
         ],
