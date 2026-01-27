@@ -1,6 +1,7 @@
 {
     "controlnet_train": {
         "batch_size": 16,
+        "num_workers": 8,
         "cache_rate": 0.0,
         "lr": 1e-4,
         "n_epochs": 2000,

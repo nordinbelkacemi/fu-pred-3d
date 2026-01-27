@@ -161,15 +161,16 @@ def get_controlnet_dataloaders(
     
     batch_size = args.controlnet_train["batch_size"]
     cache_rate = args.controlnet_train["cache_rate"]
+    num_workers = args.controlnet_train["num_workers"]
     train_shuffle = False if args.num_samples else True
     
-    train_dataset = CacheDataset(train_files, train_transforms, cache_rate=cache_rate, num_workers=4)
-    train_loader = DataLoader(train_dataset, num_workers=4, batch_size=batch_size, shuffle=train_shuffle)
+    train_dataset = CacheDataset(train_files, train_transforms, cache_rate=cache_rate, num_workers=num_workers)
+    train_loader = DataLoader(train_dataset, num_workers=num_workers, batch_size=batch_size, shuffle=train_shuffle)
     
-    val_dataset = CacheDataset(val_files, val_test_transforms, cache_rate=cache_rate, num_workers=4)
-    val_loader = DataLoader(val_dataset, num_workers=4, batch_size=1, shuffle=False)
+    val_dataset = CacheDataset(val_files, val_test_transforms, cache_rate=cache_rate, num_workers=num_workers)
+    val_loader = DataLoader(val_dataset, num_workers=num_workers, batch_size=1, shuffle=False)
     
-    test_dataset = CacheDataset(test_files, val_test_transforms, cache_rate=0, num_workers=4)
-    test_loader = DataLoader(test_dataset, num_workers=4, batch_size=1, shuffle=False)
+    test_dataset = CacheDataset(test_files, val_test_transforms, cache_rate=0, num_workers=num_workers)
+    test_loader = DataLoader(test_dataset, num_workers=num_workers, batch_size=1, shuffle=False)
     
     return train_loader, val_loader, test_loader
