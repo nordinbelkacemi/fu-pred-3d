@@ -212,7 +212,8 @@ def create_conditional_datalist(patient_data, args):
                     
                 fu_path = session_dir / args.img_filename
                 roi_mask_path = session_dir / args.roi_mask_filename
-                require_exists([fu_path, roi_mask_path])
+                brain_mask_path = session_dir / args.brain_mask_filename
+                require_exists([fu_path, roi_mask_path, brain_mask_path])
 
                 fu_emb_path = Path(str(fu_path).replace(args.data_base_dir, args.embedding_base_dir).replace(".nii.gz", "_emb.nii.gz"))
 
@@ -224,6 +225,7 @@ def create_conditional_datalist(patient_data, args):
                     "dose": str(dose_path),
                     "fu_time": fu_time,
                     "roi_mask": str(roi_mask_path),
+                    "brain_mask": str(brain_mask_path),
                 })
             
             if included_sessions:

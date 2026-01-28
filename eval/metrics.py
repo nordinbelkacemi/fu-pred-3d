@@ -4,6 +4,9 @@ from logging import Logger
 from pathlib import Path
 from typing import ClassVar
 
+import nibabel as nib
+import numpy as np
+
 from eval.utils import run_apptainer_cmd
 
 from torchmetrics.functional import (
@@ -15,6 +18,22 @@ from torchmetrics.functional.image import (
     structural_similarity_index_measure as ssim,
 )
 from torchmetrics.functional.segmentation import dice_score as dice
+
+
+def ensure_masked(input_path: str, mask_path: str, output_path: str, logger: Logger) -> None:
+    """Create masked version of input if it doesn't exist."""
+    if Path(output_path).exists():
+        logger.info(f"Masked file exists: {output_path}")
+        return
+    
+    img = nib.load(input_path)
+    mask = nib.load(mask_path)
+    
+    masked_data = img.get_fdata() * (mask.get_fdata() > 0)
+    masked_img = nib.Nifti1Image(masked_data.astype(np.float32), img.affine, img.header)
+    
+    nib.save(masked_img, output_path)
+    logger.info(f"Saved masked image: {output_path}")
 
 
 class Metric(ABC):
@@ -100,9 +119,14 @@ class Dice(Metric):
         relative_path = gt_path.relative_to(Path(data_base_dir))
         stem = relative_path.stem.replace(".nii", "")
         seg_dir = Path(run_dir) / self.output_dir / relative_path.parent
+        pred_dir = Path(run_dir) / "predictions" / relative_path.parent
         
         return {
-            "pred_and_data_paths": base["metric_input_paths"],
+            "pred_and_data_paths": {
+                **base["metric_input_paths"],
+                "brain_mask": sample["brain_mask"],
+                "pred_masked": str(pred_dir / f"{stem}_masked.nii.gz"),
+            },
             "metric_input_paths": {
                 "pred_seg": str(seg_dir / f"{stem}_pred_seg.nii.gz"),
                 "gt_seg": str(seg_dir / f"{stem}_gt_seg.nii.gz"),
@@ -110,16 +134,28 @@ class Dice(Metric):
         }
     
     def compute_inputs(self, pred_and_data_paths, metric_input_paths, logger):
-        """Run FSL FAST segmentation on pred and gt images."""
-        for input_key, output_key in [("pred", "pred_seg"), ("gt", "gt_seg")]:
-            input_path = pred_and_data_paths[input_key]
-            output_path = Path(metric_input_paths[output_key])
-            output_path.parent.mkdir(parents=True, exist_ok=True)
-            
-            basename = str(output_path).replace("_seg.nii.gz", "")
-            cmd = ["fast", "-o", basename, input_path]
-            run_apptainer_cmd(cmd, logger)
-            logger.info(f"Saved {output_key} to {output_path}")
+        """Create masked pred if needed, then run FSL FAST segmentation."""
+        seg_dir = Path(metric_input_paths["pred_seg"]).parent
+        seg_dir.mkdir(parents=True, exist_ok=True)
+        
+        # Create masked prediction if it doesn't exist
+        ensure_masked(
+            pred_and_data_paths["pred"],
+            pred_and_data_paths["brain_mask"],
+            pred_and_data_paths["pred_masked"],
+            logger,
+        )
+        
+        # Run FAST on masked pred and gt
+        inputs = {
+            "pred": pred_and_data_paths["pred_masked"],
+            "gt": pred_and_data_paths["gt"],
+        }
+        for key in ["pred", "gt"]:
+            output_path = metric_input_paths[f"{key}_seg"]
+            basename = output_path.replace("_seg.nii.gz", "")
+            run_apptainer_cmd(["fast", "-o", basename, inputs[key]], logger)
+            logger.info(f"Saved {key}_seg to {output_path}")
     
     def compute(self, data):
         pred_seg = data["pred_seg"].long()
@@ -143,6 +179,7 @@ class Dice(Metric):
 
 
 class JacobianMAE(Metric):
+    """Jacobian MAE: MAE between Jacobian determinants of baseline→pred and baseline→gt registrations."""
     name = "jac_mae"
     output_dir = "jacobians"
     
@@ -152,41 +189,55 @@ class JacobianMAE(Metric):
         relative_path = gt_path.relative_to(Path(data_base_dir))
         stem = relative_path.stem.replace(".nii", "")
         jac_dir = Path(run_dir) / self.output_dir / relative_path.parent
+        pred_dir = Path(run_dir) / "predictions" / relative_path.parent
         
         return {
             "pred_and_data_paths": {
                 **base["metric_input_paths"],
                 "baseline": sample["baseline"],
+                "brain_mask": sample["brain_mask"],
+                "pred_masked": str(pred_dir / f"{stem}_masked.nii.gz"),
             },
             "metric_input_paths": {
                 "pred_jac": str(jac_dir / f"{stem}_pred_jac.nii.gz"),
                 "gt_jac": str(jac_dir / f"{stem}_gt_jac.nii.gz"),
             },
         }
-
-    def _compute_inputs_1(self, pred_and_data_paths, metric_input_paths, logger):
-        baseline_path = pred_and_data_paths["baseline"]
-        for input_key, output_key in [("pred", "pred_jac"), ("gt", "gt_jac")]:
-            input_path = pred_and_data_paths[input_key]
-            output_path = Path(metric_input_paths[output_key])
-            output_path.parent.mkdir(parents=True, exist_ok=True)
-            
-            # mri_synthmorph -t 02_to_00.mgz --threads 10 COIM0027_FU00_T1_skullstrip.nii.gz COIM0027_FU02_T1_skullstrip.nii.gz
-            # mri_convert 02_to_00.nii.gz 02_to_00.mgz
-            # mri_jacobian -l 02_to_00.mgz COIM0027_FU00_T1_skullstrip.nii.gz  02_to_00_logJac.mgz
-            # mri_convert 02_to_00_logJac.mgz 02_to_00_logJac.nii.gz
-            cmds = [
-                ["mri_synthmorph", "-t", output_path.with_suffix(".mgz"), "--threads", "10", baseline_path, "--mov", input_path],
-                ["mri_convert", output_path, output_path.with_suffix(".mgz")],
-                ["mri_jacobian", output_path.with_suffix(".mgz"), input_path, output_path.with_suffix("_jac.mgz")],
-                ["mri_convert", output_path.with_suffix("_logJac.mgz"), output_path],
-            ]
-            run_apptainer_cmd(cmds, logger)
     
     def compute_inputs(self, pred_and_data_paths, metric_input_paths, logger):
-        logger.info("Computing jacobians (TODO: implement with external tool)")
-        # TODO: Run registration baseline->pred and baseline->gt
-        # Compute jacobian determinants, save to metric_input_paths
+        """Create masked pred if needed, then run registration and compute Jacobians."""
+        baseline = pred_and_data_paths["baseline"]
+        jac_dir = Path(metric_input_paths["pred_jac"]).parent
+        jac_dir.mkdir(parents=True, exist_ok=True)
+        
+        # Create masked prediction if it doesn't exist
+        ensure_masked(
+            pred_and_data_paths["pred"],
+            pred_and_data_paths["brain_mask"],
+            pred_and_data_paths["pred_masked"],
+            logger,
+        )
+        
+        stem = Path(metric_input_paths["pred_jac"]).stem.replace("_pred_jac", "")
+        
+        # Use masked pred and gt for registration
+        inputs = {
+            "pred": pred_and_data_paths["pred_masked"],
+            "gt": pred_and_data_paths["gt"],
+        }
+        for key in ["pred", "gt"]:
+            jac_path = metric_input_paths[f"{key}_jac"]
+            disp_path = str(jac_dir / f"{stem}_{key}_d.nii.gz")
+            
+            cmds = [
+                ["mri_synthmorph", "-t", disp_path, "--threads", "10", baseline, inputs[key]],
+                ["CreateJacobianDeterminantImage", "3", disp_path, jac_path],
+                ["fslcpgeom", baseline, jac_path, "-d"],
+            ]
+            for cmd in cmds:
+                run_apptainer_cmd(cmd, logger)
+            
+            logger.info(f"Saved {key}_jac to {jac_path}")
     
     def compute(self, data):
         return {"jac_mae": mae(data["pred_jac"], data["gt_jac"]).item()}

@@ -67,7 +67,7 @@ def run_apptainer_cmd(cmd: list[str], logger=None):
             "See README for container installation."
         )
     
-    full_cmd = ["apptainer", "exec", container_path] + cmd
+    full_cmd = ["apptainer", "exec", "--env", "CUDA_VISIBLE_DEVICES=-1", container_path] + cmd
     if logger:
         logger.info(f"Running: {' '.join(full_cmd)}")
     
