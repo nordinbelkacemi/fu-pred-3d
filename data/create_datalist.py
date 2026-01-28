@@ -77,12 +77,17 @@ def get_patient_data_by_split(data_base_dir, exclude_sessions):
         
     Note: If the baseline (ses-01) is excluded, all sessions for that patient should be excluded.
     """
+    train_split = []
+    for i in splits["train"]:
+        if (Path(data_base_dir) / f"sub-{i:02d}").exists():
+            train_split.append(i)
+    splits["train"] = train_split
+    
     data = {split: {} for split in splits}
     
     for split, patient_ids in splits.items():
         for patient_id in patient_ids:
             patient_dir = Path(data_base_dir) / f"sub-{patient_id:02d}"
-
             session_dirs = sorted(patient_dir.glob("ses-*"))
 
             first_session_num = int(session_dirs[0].name.split("-")[1])
