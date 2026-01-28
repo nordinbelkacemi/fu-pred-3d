@@ -206,6 +206,11 @@ class JacobianMAE(Metric):
     
     def compute_inputs(self, pred_and_data_paths, metric_input_paths, logger):
         """Create masked pred if needed, then run registration and compute Jacobians."""
+        # Check if both jacobians already exist
+        if Path(metric_input_paths["pred_jac"]).exists() and Path(metric_input_paths["gt_jac"]).exists():
+            logger.info(f"Jacobians already exist, skipping computation")
+            return
+        
         baseline = pred_and_data_paths["baseline"]
         jac_dir = Path(metric_input_paths["pred_jac"]).parent
         jac_dir.mkdir(parents=True, exist_ok=True)

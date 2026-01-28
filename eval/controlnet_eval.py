@@ -94,7 +94,7 @@ def compute_metrics(
         paths = flatten_metric_input_paths(sample, metrics)
         data = load_data(paths)
         
-        result = {"pred_path": paths["pred"]}
+        result = {"pred_path": paths.get("pred", list(paths.values())[0])}
         for metric in metrics:
             result.update(metric.compute(data))
         
