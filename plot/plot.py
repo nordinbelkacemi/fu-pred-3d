@@ -180,7 +180,7 @@ def plot_jacobian(
     background: str = 'black',
     jac_vmin: float = 0.0,
     jac_vmax: float = 2.0,
-    jac_threshold: float = 0.1,
+    jac_threshold: float = 0.33,
 ):
     """
     Plots 4 medical images in a row: Baseline, Dose Map (with colorbar), Real Follow-up, Predicted Follow-up.
