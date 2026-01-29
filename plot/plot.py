@@ -176,19 +176,18 @@ def plot_jacobian(
     slice_indices: dict[str, int] = None,
     font_size: int = 12,
     scan_cmap: str = 'gray',
-    jac_cmap: str = 'RdBu_r',
+    jac_cmap: str = 'RdBu',
     background: str = 'black',
     jac_vmin: float = 0.0,
     jac_vmax: float = 2.0,
     jac_threshold: float = 0.33,
 ):
     """
-    Plots 4 medical images in a row: Baseline, Dose Map (with colorbar), Real Follow-up, Predicted Follow-up.
+    Plots 3 medical images in a row: Baseline, Real Follow-up, Predicted Follow-up.
     Jacobian determinants are overlaid on Real and Predicted Follow-up images.
-    Uses GridSpec for precise layout control with colorbar next to dose map.
     
     Args:
-        file_paths_dict: Dict with keys 'Baseline Scan', 'Dose Map', 'Real Follow Up Scan', 
+        file_paths_dict: Dict with keys 'Baseline Scan', 'Real Follow Up Scan', 
                         'Predicted Follow Up Scan', 'Real Follow Up Jacobian', 'Predicted Follow Up Jacobian'
         mask_path: Path to brain mask
         output_path: Output file path
@@ -198,13 +197,13 @@ def plot_jacobian(
         scan_cmap: Colormap for scans
         jac_cmap: Colormap for Jacobian overlay
         background: Background color
-        jac_vmin: Jacobian colormap minimum (0 = no change from baseline)
+        jac_vmin: Jacobian colormap minimum (0 = shrunk to nothing)
         jac_vmax: Jacobian colormap maximum (2 = doubled size)
-        jac_threshold: Values within [1-threshold, 1+threshold] are masked (bottom 10% typically ~0.1)
+        jac_threshold: Values within [1-threshold, 1+threshold] are masked (33% = 0.33)
     """
     
-    # Expected order of images (same as plot_prediction)
-    expected_keys = ['Baseline Scan', 'Dose Map', 'Real Follow Up Scan', 'Predicted Follow Up Scan']
+    # 3 columns: Baseline, Real Follow-up, Predicted Follow-up (no Dose Map)
+    expected_keys = ['Baseline Scan', 'Real Follow Up Scan', 'Predicted Follow Up Scan']
     jacobian_keys = ['Real Follow Up Jacobian', 'Predicted Follow Up Jacobian']
     
     # Verify all required keys are present
@@ -243,26 +242,23 @@ def plot_jacobian(
     orientation = list(slice_indices.keys())[0]
     idx = slice_indices[orientation]
 
-    # Figure size calculation (same as plot_prediction)
+    # Figure size calculation
     scale = 0.023
     max_slice_width = max([H, W, D])
-    fig_width = 3 * max_slice_width * scale
+    fig_width = 2.5 * max_slice_width * scale  # Slightly smaller for 3 columns
     fig_height = max_slice_width * scale + 1.5
 
     # Create figure with specified background
     fig = plt.figure(figsize=(fig_width, fig_height), facecolor=background)
 
-    # Create GridSpec: 1 row, 5 columns (same as plot_prediction)
-    gs = gridspec.GridSpec(1, 5, figure=fig,
-                          width_ratios=[4, 4, 0.15, 4, 4],
+    # Create GridSpec: 1 row, 3 columns
+    gs = gridspec.GridSpec(1, 3, figure=fig,
+                          width_ratios=[1, 1, 1],
                           wspace=0.05,
-                          left=0.02, right=0.98,
+                          left=0.02, right=0.92,
                           top=0.85, bottom=0.15)
 
     text_color = 'white' if background == 'black' else 'black'
-
-    # Column mapping: image index -> grid column
-    col_mapping = [0, 1, 3, 4]
 
     # Jacobian colormap normalization
     jac_norm = mcolors.Normalize(vmin=jac_vmin, vmax=jac_vmax)
@@ -276,8 +272,7 @@ def plot_jacobian(
     jac_im = None  # Store jacobian image for colorbar
 
     for i, key in enumerate(expected_keys):
-        col = col_mapping[i]
-        ax = fig.add_subplot(gs[0, col])
+        ax = fig.add_subplot(gs[0, i])
         data = images[key]
 
         # Extract slice based on orientation
@@ -293,46 +288,34 @@ def plot_jacobian(
         else:
             raise ValueError(f"Unknown orientation: {orientation}")
 
-        # Display background image
-        if key == 'Dose Map':
-            # Skip dose map background handling - just show the dose
-            masked_slice = slice_.copy().astype(float)
-            masked_slice[mask_slice == 0] = np.nan
-            valid_values = masked_slice[~np.isnan(masked_slice)]
-            if len(valid_values) > 0:
-                vmin, vmax = valid_values.min(), valid_values.max()
-            else:
-                vmin, vmax = 0, 1
-            ax.imshow(masked_slice, cmap='jet', aspect='equal', vmin=vmin, vmax=vmax)
-        else:
-            # Show grayscale background for all other images
-            ax.imshow(slice_, cmap=scan_cmap, aspect='equal')
+        # Show grayscale background
+        ax.imshow(slice_, cmap=scan_cmap, aspect='equal')
+        
+        # Overlay Jacobian if this is a follow-up image
+        if key in jac_mapping:
+            jac_key = jac_mapping[key]
+            jac_data = jacobians[jac_key]
             
-            # Overlay Jacobian if this is a follow-up image
-            if key in jac_mapping:
-                jac_key = jac_mapping[key]
-                jac_data = jacobians[jac_key]
-                
-                # Extract Jacobian slice
-                if orientation == 'axial':
-                    jac_slice = np.rot90(jac_data[:, :, idx])
-                elif orientation == 'sagittal':
-                    jac_slice = np.rot90(jac_data[:, idx, :])
-                elif orientation == 'coronal':
-                    jac_slice = np.rot90(jac_data[idx, :, :])
-                
-                # Clip to [vmin, vmax] range
-                jac_slice = np.clip(jac_slice, jac_vmin, jac_vmax)
-                
-                # Mask values near 1 (no change) - bottom 10%
-                # Jacobian of 1 means no deformation, mask [1-threshold, 1+threshold]
-                masked_jac = np.ma.masked_inside(jac_slice, 1 - jac_threshold, 1 + jac_threshold)
-                
-                # Also mask outside the brain
-                masked_jac = np.ma.masked_where(mask_slice == 0, masked_jac)
-                
-                # Overlay Jacobian
-                jac_im = ax.imshow(masked_jac, cmap=jac_cmap, norm=jac_norm, alpha=0.7)
+            # Extract Jacobian slice
+            if orientation == 'axial':
+                jac_slice = np.rot90(jac_data[:, :, idx])
+            elif orientation == 'sagittal':
+                jac_slice = np.rot90(jac_data[:, idx, :])
+            elif orientation == 'coronal':
+                jac_slice = np.rot90(jac_data[idx, :, :])
+            
+            # Clip to [vmin, vmax] range
+            jac_slice = np.clip(jac_slice, jac_vmin, jac_vmax)
+            
+            # Mask values near 1 (no change) - bottom 33%
+            # Jacobian of 1 means no deformation, mask [1-threshold, 1+threshold]
+            masked_jac = np.ma.masked_inside(jac_slice, 1 - jac_threshold, 1 + jac_threshold)
+            
+            # Also mask outside the brain
+            masked_jac = np.ma.masked_where(mask_slice == 0, masked_jac)
+            
+            # Overlay Jacobian with high alpha for vivid colors
+            jac_im = ax.imshow(masked_jac, cmap=jac_cmap, norm=jac_norm, alpha=0.9)
 
         # Set title and styling
         ax.set_title(key, fontsize=font_size, color=text_color, pad=10)
@@ -348,9 +331,9 @@ def plot_jacobian(
 
         # Create colorbar at the right edge
         cbar_height = last_pos.height * 0.6
-        cbar_width = 0.01
+        cbar_width = 0.015
         cbar_bottom = last_pos.y0 + (last_pos.height - cbar_height) / 2
-        cbar_left = last_pos.x1 + 0.01
+        cbar_left = last_pos.x1 + 0.015
 
         cbar_ax = fig.add_axes([cbar_left, cbar_bottom, cbar_width, cbar_height])
         cbar = plt.colorbar(jac_im, cax=cbar_ax, orientation='vertical')
