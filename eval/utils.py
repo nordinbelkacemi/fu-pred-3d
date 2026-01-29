@@ -59,7 +59,12 @@ def gather_results(results: list[dict]) -> list[dict]:
 
 
 def run_apptainer_cmd(cmd: list[str], logger=None):
-    """Runs `apptainer exec $NEURO_CONTAINER_PATH <cmd>`."""
+    """Runs `apptainer exec $NEURO_CONTAINER_PATH <cmd>`.
+    
+    Environment variables:
+        NEURO_CONTAINER_PATH: Path to the apptainer/singularity container (required).
+        APPTAINER_BINDPATH: Comma-separated paths to bind into container (optional).
+    """
     container_path = os.getenv("NEURO_CONTAINER_PATH")
     if not container_path:
         raise EnvironmentError(
@@ -67,7 +72,15 @@ def run_apptainer_cmd(cmd: list[str], logger=None):
             "See README for container installation."
         )
     
-    full_cmd = ["apptainer", "exec", "--env", "CUDA_VISIBLE_DEVICES=-1", container_path] + cmd
+    full_cmd = ["apptainer", "exec", "--env", "CUDA_VISIBLE_DEVICES=-1"]
+    
+    # Add bind paths if specified
+    bind_path = os.getenv("APPTAINER_BINDPATH")
+    if bind_path:
+        full_cmd.extend(["--bind", bind_path])
+    
+    full_cmd.extend([container_path] + cmd)
+    
     if logger:
         logger.info(f"Running: {' '.join(full_cmd)}")
     
