@@ -71,4 +71,9 @@ def run_apptainer_cmd(cmd: list[str], logger=None):
     if logger:
         logger.info(f"Running: {' '.join(full_cmd)}")
     
-    subprocess.run(full_cmd, check=True, capture_output=True)
+    result = subprocess.run(full_cmd, capture_output=True, text=True)
+    if result.returncode != 0:
+        error_msg = f"Command failed with code {result.returncode}\nstdout: {result.stdout}\nstderr: {result.stderr}"
+        if logger:
+            logger.error(error_msg)
+        raise subprocess.CalledProcessError(result.returncode, full_cmd, result.stdout, result.stderr)
