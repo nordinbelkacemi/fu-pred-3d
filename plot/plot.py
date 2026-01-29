@@ -416,8 +416,8 @@ def plot_segmentation(
 
     text_color = 'white' if background == 'black' else 'black'
     
-    # Colormap for segmentation (4 tissue classes: background, CSF, GM, WM)
-    seg_cmap = 'nipy_spectral'
+    # Colormap for segmentation (black to white)
+    seg_cmap = 'gray'
 
     for i, key in enumerate(expected_keys):
         ax = fig.add_subplot(gs[0, i])
