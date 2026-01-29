@@ -353,6 +353,101 @@ def plot_jacobian(
     plt.close(fig)
 
 
+def plot_segmentation(
+    file_paths_dict: dict[str, str],
+    output_path: str,
+    logger: logging.Logger,
+    slice_indices: dict[str, int] = None,
+    font_size: int = 15,
+    background: str = 'black',
+):
+    """
+    Plots 2 segmentation images in a row: GT Segmentation, Predicted Segmentation.
+    No colorbar.
+    
+    Args:
+        file_paths_dict: Dict with keys 'GT Segmentation', 'Predicted Segmentation'
+        output_path: Output file path
+        logger: Logger instance
+        slice_indices: Dict with orientation -> slice index
+        font_size: Font size for titles
+        background: Background color
+    """
+    
+    expected_keys = ['GT Segmentation', 'Predicted Segmentation']
+    
+    # Verify all required keys are present
+    for key in expected_keys:
+        if key not in file_paths_dict:
+            raise ValueError(f"Missing required key: {key}")
+
+    # Load images
+    images = {}
+    for key in expected_keys:
+        if os.path.exists(file_paths_dict[key]):
+            images[key] = nib.load(file_paths_dict[key]).get_fdata()
+        else:
+            raise FileNotFoundError(f"File not found for {key}: {file_paths_dict[key]}")
+    
+    # Assume all images have the same shape
+    H, W, D = list(images.values())[0].shape
+
+    # Default to axial middle slice if not specified
+    if slice_indices is None:
+        slice_indices = {'axial': D // 2}
+    orientation = list(slice_indices.keys())[0]
+    idx = slice_indices[orientation]
+
+    # Figure size calculation
+    scale = 0.023
+    max_slice_width = max([H, W, D])
+    fig_width = 1.7 * max_slice_width * scale  # 2 columns
+    fig_height = max_slice_width * scale + 1.5
+
+    # Create figure with specified background
+    fig = plt.figure(figsize=(fig_width, fig_height), facecolor=background)
+
+    # Create GridSpec: 1 row, 2 columns
+    gs = gridspec.GridSpec(1, 2, figure=fig,
+                          width_ratios=[1, 1],
+                          wspace=0.05,
+                          left=0.02, right=0.98,
+                          top=0.85, bottom=0.15)
+
+    text_color = 'white' if background == 'black' else 'black'
+    
+    # Colormap for segmentation (4 tissue classes: background, CSF, GM, WM)
+    seg_cmap = 'nipy_spectral'
+
+    for i, key in enumerate(expected_keys):
+        ax = fig.add_subplot(gs[0, i])
+        data = images[key]
+
+        # Extract slice based on orientation
+        if orientation == 'axial':
+            slice_ = np.rot90(data[:, :, idx])
+        elif orientation == 'sagittal':
+            slice_ = np.rot90(data[:, idx, :])
+        elif orientation == 'coronal':
+            slice_ = np.rot90(data[idx, :, :])
+        else:
+            raise ValueError(f"Unknown orientation: {orientation}")
+
+        # Display segmentation
+        ax.imshow(slice_, cmap=seg_cmap, aspect='equal', vmin=0, vmax=3)
+
+        # Set title and styling
+        ax.set_title(key, fontsize=font_size, color=text_color, pad=10)
+        ax.set_facecolor(background)
+        ax.set_xticks([])
+        ax.set_yticks([])
+
+    # Save figure
+    plt.savefig(output_path, facecolor=background, bbox_inches='tight', dpi=150)
+    logger.info(f"Saved segmentation figure to {output_path}")
+    plt.close(fig)
+
+
 def get_plot_datalist(
     datalist: list[dict],
     run_dir: str,
@@ -368,10 +463,11 @@ def get_plot_datalist(
         args: Namespace with data_base_dir, dose_filename, brain_mask_filename, roi_mask_filename.
         
     Returns:
-        List of dicts with keys: pred, gt, baseline, dose, brain_mask, roi_mask, gt_jac, pred_jac
+        List of dicts with keys: pred, gt, baseline, dose, brain_mask, roi_mask, gt_jac, pred_jac, gt_seg, pred_seg
     """
     pred_dir = Path(run_dir) / "predictions"
     jac_dir = Path(run_dir) / "jacobians"
+    seg_dir = Path(run_dir) / "segmentations"
     plot_datalist = []
     
     for sample in datalist:
@@ -382,9 +478,10 @@ def get_plot_datalist(
         session_dir = gt_path.parent
         patient_dir = session_dir.parent
         
-        # Build Jacobian paths matching the metrics module structure
+        # Build paths matching the metrics module structure
         stem = relative_path.stem.replace(".nii", "")
         jac_subdir = jac_dir / relative_path.parent
+        seg_subdir = seg_dir / relative_path.parent
         
         plot_datalist.append({
             "pred": str(pred_path),
@@ -395,6 +492,8 @@ def get_plot_datalist(
             "roi_mask": sample["roi_mask"],
             "gt_jac": str(jac_subdir / f"{stem}_gt_jac.nii.gz"),
             "pred_jac": str(jac_subdir / f"{stem}_pred_jac.nii.gz"),
+            "gt_seg": str(seg_subdir / f"{stem}_gt_seg.nii.gz"),
+            "pred_seg": str(seg_subdir / f"{stem}_pred_seg.nii.gz"),
         })
     
     return plot_datalist
@@ -509,6 +608,36 @@ def plot_predictions(
             )
         else:
             logger.info(f"Jacobian files not found, skipping Jacobian plots")
+        
+        # Segmentation plots - only if both segmentation files exist
+        gt_seg_exists = Path(sample["gt_seg"]).exists()
+        pred_seg_exists = Path(sample["pred_seg"]).exists()
+        
+        if gt_seg_exists and pred_seg_exists:
+            logger.info(f"Segmentation files found, generating segmentation plots...")
+            
+            plot_paths["middle_slices_seg"] = str(plot_dir / relative_path).replace(".nii.gz", "_seg.png")
+            plot_paths["tumor_slices_seg"] = str(plot_dir / relative_path).replace(".nii.gz", "_t_seg.png")
+            
+            seg_file_paths_dict = {
+                "GT Segmentation": sample["gt_seg"],
+                "Predicted Segmentation": sample["pred_seg"],
+            }
+            
+            plot_segmentation(
+                file_paths_dict=seg_file_paths_dict,
+                output_path=plot_paths["middle_slices_seg"],
+                logger=logger,
+            )
+            
+            plot_segmentation(
+                file_paths_dict=seg_file_paths_dict,
+                output_path=plot_paths["tumor_slices_seg"],
+                slice_indices={"axial": k},
+                logger=logger,
+            )
+        else:
+            logger.info(f"Segmentation files not found, skipping segmentation plots")
         
         plot_paths_list.append(plot_paths)
     
