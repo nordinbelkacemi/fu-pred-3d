@@ -1,5 +1,5 @@
 """
-Violin plot generation for metrics comparison.
+Box plot generation for metrics comparison.
 
 Usage:
     python -m plot.violin_plots --metrics_csv /path/to/metrics.csv --output_dir /path/to/output
@@ -13,31 +13,38 @@ from pathlib import Path
 from matplotlib.patches import Patch
 
 
-def style_violin_parts_with_mean_display(ax, data, positions, colors, decimal_places=3):
-    """Helper function to create styled violin plots with mean value display"""
-    parts = ax.violinplot(data, positions=positions, widths=0.8, showmeans=False, showmedians=False, showextrema=True)
+def style_box_parts_with_mean_display(ax, data, positions, colors, decimal_places=3):
+    """Helper function to create styled box plots with mean value display"""
+    bp = ax.boxplot(data, positions=positions, widths=0.6, patch_artist=True,
+                    showmeans=True, meanline=True)
 
-    # Style violin parts
-    for j, pc in enumerate(parts['bodies']):
-        pc.set_facecolor(colors[j % len(colors)])
-        pc.set_alpha(0.85)
-        pc.set_edgecolor('black')
-        pc.set_linewidth(1.5)
+    # Style box parts
+    for j, box in enumerate(bp['boxes']):
+        box.set_facecolor(colors[j % len(colors)])
+        box.set_alpha(0.85)
+        box.set_edgecolor('black')
+        box.set_linewidth(1.5)
 
-    parts['cbars'].set_color('black')
-    parts['cbars'].set_linewidth(1.2)
-    parts['cmins'].set_color('black')
-    parts['cmins'].set_linewidth(1.2)
-    parts['cmaxes'].set_color('black')
-    parts['cmaxes'].set_linewidth(1.2)
+    for whisker in bp['whiskers']:
+        whisker.set_color('black')
+        whisker.set_linewidth(1.2)
+    for cap in bp['caps']:
+        cap.set_color('black')
+        cap.set_linewidth(1.2)
+    for median in bp['medians']:
+        median.set_color('white')
+        median.set_linewidth(2)
+    for mean in bp['means']:
+        mean.set_color('black')
+        mean.set_linewidth(1.5)
+        mean.set_linestyle('--')
+    for flier in bp['fliers']:
+        flier.set(marker='o', markerfacecolor='gray', alpha=0.5, markersize=4)
 
-    # Add custom mean lines and values
+    # Add mean value text
     for j, dataset in enumerate(data):
         mean_val = np.mean(dataset)
         pos = positions[j]
-        # Draw a horizontal line across the violin for the mean
-        ax.hlines(mean_val, pos-0.4, pos+0.4, colors='white', linewidth=3, zorder=10)
-        ax.hlines(mean_val, pos-0.4, pos+0.4, colors='black', linewidth=1, zorder=11)
 
         # Calculate vertical offset based on data range for better positioning
         data_range = np.max(dataset) - np.min(dataset)
@@ -70,14 +77,14 @@ def plot_metrics_by_time(
     color: str = '#1E3A8A',
 ):
     """
-    Create violin plots of metrics binned by follow-up time.
+    Create box plots of metrics binned by follow-up time.
     
     Args:
         metrics_df: DataFrame with metrics and fu_time column (excluding mean/std rows).
         metric_names: List of metric column names to plot.
         output_path: Path to save the figure.
         title: Figure title.
-        color: Color for the violin plots.
+        color: Color for the box plots.
     """
     # Set style for nicer plots
     plt.style.use('seaborn-v0_8-whitegrid')
@@ -120,24 +127,31 @@ def plot_metrics_by_time(
         spacing = 2.0
         positions = np.arange(len(valid_data)) * spacing + 0.75
         
-        # Plot violins
-        parts = axes[i].violinplot(valid_data, positions=positions, widths=1.2,
-                                   showmeans=True, showmedians=False, showextrema=True)
-        for pc in parts['bodies']:
-            pc.set_facecolor(color)
-            pc.set_alpha(0.85)
-            pc.set_edgecolor('black')
-            pc.set_linewidth(1.5)
+        # Plot box plots
+        bp = axes[i].boxplot(valid_data, positions=positions, widths=0.8,
+                             patch_artist=True, showmeans=True, meanline=True)
+        for box in bp['boxes']:
+            box.set_facecolor(color)
+            box.set_alpha(0.85)
+            box.set_edgecolor('black')
+            box.set_linewidth(1.5)
         
         # Style elements
-        parts['cmeans'].set_color('white')
-        parts['cmeans'].set_linewidth(3)
-        parts['cbars'].set_color('black')
-        parts['cbars'].set_linewidth(1.2)
-        parts['cmins'].set_color('black')
-        parts['cmins'].set_linewidth(1.2)
-        parts['cmaxes'].set_color('black')
-        parts['cmaxes'].set_linewidth(1.2)
+        for whisker in bp['whiskers']:
+            whisker.set_color('black')
+            whisker.set_linewidth(1.2)
+        for cap in bp['caps']:
+            cap.set_color('black')
+            cap.set_linewidth(1.2)
+        for median in bp['medians']:
+            median.set_color('white')
+            median.set_linewidth(2)
+        for mean in bp['means']:
+            mean.set_color('black')
+            mean.set_linewidth(1.5)
+            mean.set_linestyle('--')
+        for flier in bp['fliers']:
+            flier.set(marker='o', markerfacecolor='gray', alpha=0.5, markersize=4)
         
         axes[i].set_title(metric.upper().replace('_', ' '), fontweight='bold', fontsize=16, pad=20)
         axes[i].set_xticks(positions)
@@ -196,7 +210,7 @@ def plot_image_quality_by_time(metrics_df: pd.DataFrame, output_dir: str, color:
 
 
 def plot_all_metrics_summary(metrics_df: pd.DataFrame, output_dir: str, color: str = '#1E3A8A'):
-    """Plot summary violin plots for all metrics (not binned by time)."""
+    """Plot summary box plots for all metrics (not binned by time)."""
     plt.style.use('seaborn-v0_8-whitegrid')
     
     # Remove mean/std rows if present
@@ -234,20 +248,30 @@ def plot_all_metrics_summary(metrics_df: pd.DataFrame, output_dir: str, color: s
         if len(data) == 0:
             continue
         
-        parts = ax.violinplot([data], positions=[1], widths=0.8, 
-                             showmeans=True, showmedians=False, showextrema=True)
+        bp = ax.boxplot([data], positions=[1], widths=0.6, 
+                        patch_artist=True, showmeans=True, meanline=True)
         
-        for pc in parts['bodies']:
-            pc.set_facecolor(color)
-            pc.set_alpha(0.85)
-            pc.set_edgecolor('black')
-            pc.set_linewidth(1.5)
+        for box in bp['boxes']:
+            box.set_facecolor(color)
+            box.set_alpha(0.85)
+            box.set_edgecolor('black')
+            box.set_linewidth(1.5)
         
-        parts['cmeans'].set_color('white')
-        parts['cmeans'].set_linewidth(3)
-        parts['cbars'].set_color('black')
-        parts['cmins'].set_color('black')
-        parts['cmaxes'].set_color('black')
+        for whisker in bp['whiskers']:
+            whisker.set_color('black')
+            whisker.set_linewidth(1.2)
+        for cap in bp['caps']:
+            cap.set_color('black')
+            cap.set_linewidth(1.2)
+        for median in bp['medians']:
+            median.set_color('white')
+            median.set_linewidth(2)
+        for mean in bp['means']:
+            mean.set_color('black')
+            mean.set_linewidth(1.5)
+            mean.set_linestyle('--')
+        for flier in bp['fliers']:
+            flier.set(marker='o', markerfacecolor='gray', alpha=0.5, markersize=4)
         
         mean_val = np.mean(data)
         ax.text(1, mean_val, f'{mean_val:.4f}', ha='center', va='bottom', 
@@ -275,10 +299,10 @@ def plot_all_metrics_summary(metrics_df: pd.DataFrame, output_dir: str, color: s
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Generate violin plots from metrics CSV')
+    parser = argparse.ArgumentParser(description='Generate box plots from metrics CSV')
     parser.add_argument('--metrics_csv', type=str, required=True, help='Path to metrics CSV file')
     parser.add_argument('--output_dir', type=str, required=True, help='Output directory for plots')
-    parser.add_argument('--color', type=str, default='#1E3A8A', help='Color for violin plots')
+    parser.add_argument('--color', type=str, default='#1E3A8A', help='Color for box plots')
     args = parser.parse_args()
     
     # Read metrics
