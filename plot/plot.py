@@ -6,6 +6,7 @@ import nibabel as nib
 import os
 import numpy as np
 from matplotlib import gridspec
+import matplotlib.colors as mcolors
 
 from utils.visualizer import get_roi_mask_center_indices
 from monai.transforms import LoadImage
@@ -166,6 +167,209 @@ def plot_prediction(
     logger.info(f"Saved medical imaging figure to {output_path}")
     plt.close(fig)
 
+
+def plot_jacobian(
+    file_paths_dict: dict[str, str],
+    mask_path: str,
+    output_path: str,
+    logger: logging.Logger,
+    slice_indices: dict[str, int] = None,
+    font_size: int = 12,
+    scan_cmap: str = 'gray',
+    jac_cmap: str = 'RdBu_r',
+    background: str = 'black',
+    jac_vmin: float = 0.0,
+    jac_vmax: float = 2.0,
+    jac_threshold: float = 0.1,
+):
+    """
+    Plots 4 medical images in a row: Baseline, Dose Map (with colorbar), Real Follow-up, Predicted Follow-up.
+    Jacobian determinants are overlaid on Real and Predicted Follow-up images.
+    Uses GridSpec for precise layout control with colorbar next to dose map.
+    
+    Args:
+        file_paths_dict: Dict with keys 'Baseline Scan', 'Dose Map', 'Real Follow Up Scan', 
+                        'Predicted Follow Up Scan', 'Real Follow Up Jacobian', 'Predicted Follow Up Jacobian'
+        mask_path: Path to brain mask
+        output_path: Output file path
+        logger: Logger instance
+        slice_indices: Dict with orientation -> slice index
+        font_size: Font size for titles
+        scan_cmap: Colormap for scans
+        jac_cmap: Colormap for Jacobian overlay
+        background: Background color
+        jac_vmin: Jacobian colormap minimum (0 = no change from baseline)
+        jac_vmax: Jacobian colormap maximum (2 = doubled size)
+        jac_threshold: Values within [1-threshold, 1+threshold] are masked (bottom 10% typically ~0.1)
+    """
+    
+    # Expected order of images (same as plot_prediction)
+    expected_keys = ['Baseline Scan', 'Dose Map', 'Real Follow Up Scan', 'Predicted Follow Up Scan']
+    jacobian_keys = ['Real Follow Up Jacobian', 'Predicted Follow Up Jacobian']
+    
+    # Verify all required keys are present
+    for key in expected_keys + jacobian_keys:
+        if key not in file_paths_dict:
+            raise ValueError(f"Missing required key: {key}")
+
+    # Load images
+    images = {}
+    for key in expected_keys:
+        if os.path.exists(file_paths_dict[key]):
+            images[key] = nib.load(file_paths_dict[key]).get_fdata()
+        else:
+            raise FileNotFoundError(f"File not found for {key}: {file_paths_dict[key]}")
+    
+    # Load Jacobians
+    jacobians = {}
+    for key in jacobian_keys:
+        if os.path.exists(file_paths_dict[key]):
+            jacobians[key] = nib.load(file_paths_dict[key]).get_fdata()
+        else:
+            raise FileNotFoundError(f"File not found for {key}: {file_paths_dict[key]}")
+    
+    # Load mask
+    if os.path.exists(mask_path):
+        mask = nib.load(mask_path).get_fdata()
+    else:
+        mask = np.ones_like(list(images.values())[0])
+    
+    # Assume all images have the same shape
+    H, W, D = list(images.values())[0].shape
+
+    # Default to axial middle slice if not specified
+    if slice_indices is None:
+        slice_indices = {'axial': D // 2}
+    orientation = list(slice_indices.keys())[0]
+    idx = slice_indices[orientation]
+
+    # Figure size calculation (same as plot_prediction)
+    scale = 0.023
+    max_slice_width = max([H, W, D])
+    fig_width = 3 * max_slice_width * scale
+    fig_height = max_slice_width * scale + 1.5
+
+    # Create figure with specified background
+    fig = plt.figure(figsize=(fig_width, fig_height), facecolor=background)
+
+    # Create GridSpec: 1 row, 5 columns (same as plot_prediction)
+    gs = gridspec.GridSpec(1, 5, figure=fig,
+                          width_ratios=[4, 4, 0.15, 4, 4],
+                          wspace=0.05,
+                          left=0.02, right=0.98,
+                          top=0.85, bottom=0.15)
+
+    text_color = 'white' if background == 'black' else 'black'
+
+    # Column mapping: image index -> grid column
+    col_mapping = [0, 1, 3, 4]
+
+    # Jacobian colormap normalization
+    jac_norm = mcolors.Normalize(vmin=jac_vmin, vmax=jac_vmax)
+    
+    # Map follow-up images to their corresponding Jacobians
+    jac_mapping = {
+        'Real Follow Up Scan': 'Real Follow Up Jacobian',
+        'Predicted Follow Up Scan': 'Predicted Follow Up Jacobian',
+    }
+    
+    jac_im = None  # Store jacobian image for colorbar
+
+    for i, key in enumerate(expected_keys):
+        col = col_mapping[i]
+        ax = fig.add_subplot(gs[0, col])
+        data = images[key]
+
+        # Extract slice based on orientation
+        if orientation == 'axial':
+            slice_ = np.rot90(data[:, :, idx])
+            mask_slice = np.rot90(mask[:, :, idx])
+        elif orientation == 'sagittal':
+            slice_ = np.rot90(data[:, idx, :])
+            mask_slice = np.rot90(mask[:, idx, :])
+        elif orientation == 'coronal':
+            slice_ = np.rot90(data[idx, :, :])
+            mask_slice = np.rot90(mask[idx, :, :])
+        else:
+            raise ValueError(f"Unknown orientation: {orientation}")
+
+        # Display background image
+        if key == 'Dose Map':
+            # Skip dose map background handling - just show the dose
+            masked_slice = slice_.copy().astype(float)
+            masked_slice[mask_slice == 0] = np.nan
+            valid_values = masked_slice[~np.isnan(masked_slice)]
+            if len(valid_values) > 0:
+                vmin, vmax = valid_values.min(), valid_values.max()
+            else:
+                vmin, vmax = 0, 1
+            ax.imshow(masked_slice, cmap='jet', aspect='equal', vmin=vmin, vmax=vmax)
+        else:
+            # Show grayscale background for all other images
+            ax.imshow(slice_, cmap=scan_cmap, aspect='equal')
+            
+            # Overlay Jacobian if this is a follow-up image
+            if key in jac_mapping:
+                jac_key = jac_mapping[key]
+                jac_data = jacobians[jac_key]
+                
+                # Extract Jacobian slice
+                if orientation == 'axial':
+                    jac_slice = np.rot90(jac_data[:, :, idx])
+                elif orientation == 'sagittal':
+                    jac_slice = np.rot90(jac_data[:, idx, :])
+                elif orientation == 'coronal':
+                    jac_slice = np.rot90(jac_data[idx, :, :])
+                
+                # Clip to [vmin, vmax] range
+                jac_slice = np.clip(jac_slice, jac_vmin, jac_vmax)
+                
+                # Mask values near 1 (no change) - bottom 10%
+                # Jacobian of 1 means no deformation, mask [1-threshold, 1+threshold]
+                masked_jac = np.ma.masked_inside(jac_slice, 1 - jac_threshold, 1 + jac_threshold)
+                
+                # Also mask outside the brain
+                masked_jac = np.ma.masked_where(mask_slice == 0, masked_jac)
+                
+                # Overlay Jacobian
+                jac_im = ax.imshow(masked_jac, cmap=jac_cmap, norm=jac_norm, alpha=0.7)
+
+        # Set title and styling
+        ax.set_title(key, fontsize=font_size, color=text_color, pad=10)
+        ax.set_facecolor(background)
+        ax.set_xticks([])
+        ax.set_yticks([])
+
+    # Add colorbar for Jacobian if we have an overlay
+    if jac_im is not None:
+        # Get the last plotted axis position for alignment
+        last_ax = fig.axes[-1]
+        last_pos = last_ax.get_position()
+
+        # Create colorbar at the right edge
+        cbar_height = last_pos.height * 0.6
+        cbar_width = 0.01
+        cbar_bottom = last_pos.y0 + (last_pos.height - cbar_height) / 2
+        cbar_left = last_pos.x1 + 0.01
+
+        cbar_ax = fig.add_axes([cbar_left, cbar_bottom, cbar_width, cbar_height])
+        cbar = plt.colorbar(jac_im, cax=cbar_ax, orientation='vertical')
+
+        # Style the colorbar
+        cbar.ax.tick_params(colors=text_color, labelsize=font_size-4, width=0.5, length=3)
+        cbar.locator = plt.MaxNLocator(nbins=5)
+        cbar.update_ticks()
+        
+        # Add label for Jacobian meaning
+        cbar_ax.text(3.0, 0.5, 'Jacobian', ha='left', va='center', fontsize=font_size-4, 
+                     color=text_color, rotation=90, transform=cbar_ax.transAxes)
+
+    # Save figure
+    plt.savefig(output_path, facecolor=background, bbox_inches='tight', dpi=150)
+    logger.info(f"Saved Jacobian overlay figure to {output_path}")
+    plt.close(fig)
+
+
 def get_plot_datalist(
     datalist: list[dict],
     run_dir: str,
@@ -181,9 +385,10 @@ def get_plot_datalist(
         args: Namespace with data_base_dir, dose_filename, brain_mask_filename, roi_mask_filename.
         
     Returns:
-        List of dicts with keys: pred, gt, baseline, dose, brain_mask, roi_mask
+        List of dicts with keys: pred, gt, baseline, dose, brain_mask, roi_mask, gt_jac, pred_jac
     """
     pred_dir = Path(run_dir) / "predictions"
+    jac_dir = Path(run_dir) / "jacobians"
     plot_datalist = []
     
     for sample in datalist:
@@ -194,6 +399,10 @@ def get_plot_datalist(
         session_dir = gt_path.parent
         patient_dir = session_dir.parent
         
+        # Build Jacobian paths matching the metrics module structure
+        stem = relative_path.stem.replace(".nii", "")
+        jac_subdir = jac_dir / relative_path.parent
+        
         plot_datalist.append({
             "pred": str(pred_path),
             "gt": str(gt_path),
@@ -201,6 +410,8 @@ def get_plot_datalist(
             "dose": sample["dose"],
             "brain_mask": str(session_dir / args.brain_mask_filename),
             "roi_mask": sample["roi_mask"],
+            "gt_jac": str(jac_subdir / f"{stem}_gt_jac.nii.gz"),
+            "pred_jac": str(jac_subdir / f"{stem}_pred_jac.nii.gz"),
         })
     
     return plot_datalist
@@ -281,6 +492,40 @@ def plot_predictions(
             slice_indices={"axial": k},
             logger=logger,
         )
+        
+        # Jacobian plots - only if both Jacobian files exist
+        gt_jac_exists = Path(sample["gt_jac"]).exists()
+        pred_jac_exists = Path(sample["pred_jac"]).exists()
+        
+        if gt_jac_exists and pred_jac_exists:
+            logger.info(f"Jacobian files found, generating Jacobian plots...")
+            
+            plot_paths["middle_slices_jac"] = str(plot_dir / relative_path).replace(".nii.gz", "_jac.png")
+            plot_paths["tumor_slices_jac"] = str(plot_dir / relative_path).replace(".nii.gz", "_t_jac.png")
+            
+            # Add Jacobian paths to file_paths_dict
+            jac_file_paths_dict = {
+                **file_paths_dict,
+                "Real Follow Up Jacobian": sample["gt_jac"],
+                "Predicted Follow Up Jacobian": sample["pred_jac"],
+            }
+            
+            plot_jacobian(
+                file_paths_dict=jac_file_paths_dict,
+                mask_path=sample["brain_mask"],
+                output_path=plot_paths["middle_slices_jac"],
+                logger=logger,
+            )
+            
+            plot_jacobian(
+                file_paths_dict=jac_file_paths_dict,
+                mask_path=sample["brain_mask"],
+                output_path=plot_paths["tumor_slices_jac"],
+                slice_indices={"axial": k},
+                logger=logger,
+            )
+        else:
+            logger.info(f"Jacobian files not found, skipping Jacobian plots")
         
         plot_paths_list.append(plot_paths)
     

@@ -32,10 +32,14 @@ export WANDB_API_KEY=<your_api_key>
 Model evaluation requires a specific container environment (with tools like FreeSurfer, FSL, ANTs) in the form of a .sif file which is we run with apptainer. We provide a script to build this container automatically.
 
 > [!NOTE]
-> If the container is already built and you have the .sif file, all you have to do is install apptainer and set the `NEURO_CONTAINER_PATH` environment variable to the path of the .sif file:
+> If the container is already built and you have the .sif file, all you have to do is install apptainer and set the environment variables:
 >
 > ```bash
+> # Path to the container .sif file (required)
 > export NEURO_CONTAINER_PATH=/path/to/your/container.sif
+>
+> # Paths to bind into the container (required if data is on network filesystem)
+> export APPTAINER_BINDPATH=/path/to/data,/path/to/output
 > ```
 >
 > and you can skip the installation process described below.
@@ -62,10 +66,14 @@ Before running the builder, ensure you have the following installed:
 
 If you don't provide the `output_dir` and `license_path` arguments, the script will use the default values: `$HOME/neuro_software` and `./license.txt`, respectively.
 
-Finally, set the NEURO_CONTAINER_PATH envorinment variable:
+Finally, set the environment variables:
 
 ```bash
+# Path to the container .sif file (required)
 export NEURO_CONTAINER_PATH=/path/to/your/container.sif
+
+# Paths to bind into the container (required if data is on network filesystem)
+export APPTAINER_BINDPATH=/path/to/data,/path/to/output
 ```
 
 ## 1. Prepare Data and Configs
