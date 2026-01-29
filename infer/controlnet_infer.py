@@ -21,6 +21,7 @@ from models.autoencoder import load_autoencoder
 from models.diff_model import load_diff_model
 from models.controlnet import load_controlnet
 from plot.plot import plot_predictions
+from plot.violin_plots import plot_all_metrics_summary, plot_dice_by_time, plot_image_quality_by_time
 from utils.utils import (
     ReconModel,
     add_timestamp,
@@ -264,6 +265,15 @@ def main(args: Namespace, rank: int, device: torch.device) -> None:
     if rank == 0:
         save_metrics(results_df, run_dir / "metrics.csv")
         logger.info(f"Metrics saved to {run_dir / 'metrics.csv'}")
+        
+        # Generate violin plots
+        plots_dir = run_dir / "plots"
+        plots_dir.mkdir(exist_ok=True, parents=True)
+        plot_all_metrics_summary(results_df, str(plots_dir))
+        if 'fu_time' in results_df.columns:
+            plot_dice_by_time(results_df, str(plots_dir))
+            plot_image_quality_by_time(results_df, str(plots_dir))
+        
         plot_predictions(
             dataloader=test_dataloader,
             run_dir=str(run_dir),
