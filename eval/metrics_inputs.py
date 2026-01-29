@@ -18,7 +18,7 @@ def get_eval_datalist(
 ) -> list[dict]:
     """
     Returns list of dicts where each dict has format:
-        {metric_name: {"pred_and_data_paths": {...}, "metric_input_paths": {...}}, ...}
+        {metric_name: {"pred_and_data_paths": {...}, "metric_input_paths": {...}}, ..., "fu_time": float}
     """
     metrics = [Metric.get(name)() for name in metric_names]
     metrics_datalist = []
@@ -27,6 +27,8 @@ def get_eval_datalist(
         new_sample = {}
         for metric in metrics:
             new_sample[metric.name] = metric.get_paths(sample, run_dir, data_base_dir)
+        # Preserve fu_time for time-based analysis
+        new_sample["fu_time"] = sample.get("fu_time")
         metrics_datalist.append(new_sample)
     
     return metrics_datalist

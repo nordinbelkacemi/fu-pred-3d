@@ -95,6 +95,11 @@ def compute_metrics(
         data = load_data(paths)
         
         result = {"pred_path": paths.get("pred", list(paths.values())[0])}
+        
+        # Add fu_time for time-based analysis
+        if "fu_time" in sample:
+            result["fu_time"] = sample["fu_time"]
+        
         for metric in metrics:
             result.update(metric.compute(data))
         
