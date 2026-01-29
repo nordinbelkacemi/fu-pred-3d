@@ -30,7 +30,7 @@ def ensure_masked(input_path: str, mask_path: str, output_path: str, logger: Log
     mask = nib.load(mask_path)
     
     masked_data = img.get_fdata() * (mask.get_fdata() > 0)
-    masked_img = nib.Nifti1Image(masked_data.astype(np.float32), img.affine, img.header)
+    masked_img = nib.Nifti1Image(masked_data.astype(np.float32), img.affine)
     
     nib.save(masked_img, output_path)
     logger.info(f"Saved masked image: {output_path}")
