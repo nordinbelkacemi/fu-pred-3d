@@ -136,8 +136,7 @@ def plot_prediction(
         # Set title and styling
         ax.set_title(key, fontsize=font_size, color=text_color, pad=10)
         ax.set_facecolor(background)
-        ax.set_xticks([])
-        ax.set_yticks([])
+        ax.axis('off')
 
     # Add colorbar next to dose map if requested
     if colorbar and dose_im is not None:
@@ -320,8 +319,7 @@ def plot_jacobian(
         # Set title and styling
         ax.set_title(key, fontsize=font_size, color=text_color, pad=10)
         ax.set_facecolor(background)
-        ax.set_xticks([])
-        ax.set_yticks([])
+        ax.axis('off')
 
     # Add colorbar for Jacobian if we have an overlay
     if jac_im is not None:
@@ -439,8 +437,7 @@ def plot_segmentation(
         # Set title and styling
         ax.set_title(key, fontsize=font_size, color=text_color, pad=10)
         ax.set_facecolor(background)
-        ax.set_xticks([])
-        ax.set_yticks([])
+        ax.axis('off')
 
     # Save figure
     plt.savefig(output_path, facecolor=background, bbox_inches='tight', dpi=150)

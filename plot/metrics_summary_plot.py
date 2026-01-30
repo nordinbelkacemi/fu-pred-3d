@@ -2,7 +2,7 @@
 Box plot generation for metrics comparison.
 
 Usage:
-    python -m plot.violin_plots --metrics_csv /path/to/metrics.csv --output_dir /path/to/output
+    python -m plot.metrics_summary_plot --metrics_csv /path/to/metrics.csv --output_dir /path/to/output
 """
 
 import argparse
@@ -10,7 +10,6 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import numpy as np
 from pathlib import Path
-from matplotlib.patches import Patch
 
 
 def style_box_parts_with_mean_display(ax, data, positions, colors, decimal_places=3):
