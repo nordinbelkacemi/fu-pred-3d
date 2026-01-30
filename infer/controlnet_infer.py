@@ -21,7 +21,7 @@ from models.autoencoder import load_autoencoder
 from models.diff_model import load_diff_model
 from models.controlnet import load_controlnet
 from plot.plot import plot_predictions
-from plot.violin_plots import plot_all_metrics_summary, plot_dice_by_time, plot_image_quality_by_time
+from plot.metrics_summary_plot import plot_all_metrics_summary, plot_dice_by_time, plot_image_quality_by_time
 from utils.utils import (
     ReconModel,
     add_timestamp,
