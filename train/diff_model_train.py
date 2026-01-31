@@ -117,9 +117,10 @@ def diff_model_train(args: Namespace, rank: int, device: torch.device) -> None:
     if rank == 0:
         logger.info(f"[config] data_root -> {args.embedding_base_dir}.")
         logger.info(f"[config] data_list -> {args.json_datalist_path}.")
-        logger.info(f"[config] lr -> {args.diffusion_unet_train['lr']}.")
-        logger.info(f"[config] num_epochs -> {args.diffusion_unet_train['n_epochs']}.")
         logger.info(f"[config] trained_diff_model_path -> {args.trained_diff_model_path}.")
+        logger.info(f"[config] lr -> {args.diffusion_unet_train['lr']}.")
+        logger.info(f"[config] batch_size -> {args.diffusion_unet_train['batch_size']}.")
+        logger.info(f"[config] num_epochs -> {args.diffusion_unet_train['n_epochs']}.")
 
     unet = load_diff_model(
         trained_diff_model_path=args.trained_diff_model_path,

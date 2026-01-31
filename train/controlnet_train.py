@@ -169,12 +169,13 @@ def controlnet_train(args: Namespace, rank: int, device: torch.device) -> None:
     if rank == 0:
         logger.info(f"[config] data_base_dir -> {args.data_base_dir}.")
         logger.info(f"[config] json_datalist_path -> {args.json_datalist_path}.")
-        logger.info(f"[config] mode -> {args.mode}.")
-        logger.info(f"[config] lr -> {args.controlnet_train['lr']}.")
-        logger.info(f"[config] num_epochs -> {args.controlnet_train['n_epochs']}.")
         logger.info(f"[config] trained_autoencoder_path -> {args.trained_autoencoder_path}.")
         logger.info(f"[config] trained_diff_model_path -> {args.trained_diff_model_path}.")
         logger.info(f"[config] trained_controlnet_path -> {args.trained_controlnet_path}.")
+        logger.info(f"[config] mode -> {args.mode}.")
+        logger.info(f"[config] lr -> {args.controlnet_train['lr']}.")
+        logger.info(f"[config] batch_size -> {args.controlnet_train['batch_size']}.")
+        logger.info(f"[config] num_epochs -> {args.controlnet_train['n_epochs']}.")
 
     args.controlnet_def["conditioning_embedding_in_channels"] = 1 if args.mode == "embed" else 2
 
