@@ -445,6 +445,274 @@ def plot_segmentation(
     plt.close(fig)
 
 
+def plot_combined(
+    file_paths_dict: dict[str, str],
+    mask_path: str,
+    output_path: str,
+    logger: logging.Logger,
+    slice_indices: dict[str, int] = None,
+    font_size: int = 15,
+    scan_cmap: str = 'gray',
+    dose_cmap: str = 'jet',
+    jac_cmap: str = 'jet',
+    seg_cmap: str = 'gray',
+    background: str = 'black',
+    vmin_vmax_scans: dict[str, tuple[float, float]] = None,
+    colorbar: bool = True,
+    clip_range: tuple[float, float] = None,
+    jac_vmin: float = 0.0,
+    jac_vmax: float = 2.0,
+    jac_threshold: float = 0.33,
+):
+    """
+    Plots a combined 3-row figure:
+    - Row 1 (4 columns): Baseline, Dose Map, Real Follow-up, Predicted Follow-up
+    - Row 2 (2 columns): GT Segmentation, Predicted Segmentation (aligned with Real/Predicted)
+    - Row 3 (2 columns): Real Jacobian, Predicted Jacobian overlays (aligned with Real/Predicted)
+    
+    Args:
+        file_paths_dict: Dict with keys:
+            - 'Baseline Scan', 'Dose Map', 'Real Follow Up Scan', 'Predicted Follow Up Scan'
+            - 'GT Segmentation', 'Predicted Segmentation'
+            - 'Real Follow Up Jacobian', 'Predicted Follow Up Jacobian'
+        mask_path: Path to brain mask
+        output_path: Output file path
+        logger: Logger instance
+        slice_indices: Dict with orientation -> slice index
+        font_size: Font size for titles
+        scan_cmap: Colormap for scans
+        dose_cmap: Colormap for dose map
+        jac_cmap: Colormap for Jacobian overlay
+        seg_cmap: Colormap for segmentation
+        background: Background color
+        vmin_vmax_scans: Optional vmin/vmax for scans
+        colorbar: Whether to show colorbars
+        clip_range: Optional clipping range for scans
+        jac_vmin: Jacobian colormap minimum
+        jac_vmax: Jacobian colormap maximum
+        jac_threshold: Values within [1-threshold, 1+threshold] are masked
+    """
+    
+    # Keys for each row
+    pred_keys = ['Baseline Scan', 'Dose Map', 'Real Follow Up Scan', 'Predicted Follow Up Scan']
+    seg_keys = ['GT Segmentation', 'Predicted Segmentation']
+    jac_keys = ['Real Follow Up Jacobian', 'Predicted Follow Up Jacobian']
+    scan_keys_for_jac = ['Real Follow Up Scan', 'Predicted Follow Up Scan']
+    
+    # Verify all required keys are present
+    all_keys = pred_keys + seg_keys + jac_keys
+    for key in all_keys:
+        if key not in file_paths_dict:
+            raise ValueError(f"Missing required key: {key}")
+
+    # Load all images
+    images = {}
+    for key in all_keys:
+        if key in pred_keys or key in scan_keys_for_jac:
+            # Scans (load only once)
+            if key not in images:
+                if os.path.exists(file_paths_dict[key]):
+                    images[key] = nib.load(file_paths_dict[key]).get_fdata()
+                else:
+                    raise FileNotFoundError(f"File not found for {key}: {file_paths_dict[key]}")
+        elif key in seg_keys:
+            if os.path.exists(file_paths_dict[key]):
+                images[key] = nib.load(file_paths_dict[key]).get_fdata()
+            else:
+                raise FileNotFoundError(f"File not found for {key}: {file_paths_dict[key]}")
+        elif key in jac_keys:
+            if os.path.exists(file_paths_dict[key]):
+                images[key] = nib.load(file_paths_dict[key]).get_fdata()
+            else:
+                raise FileNotFoundError(f"File not found for {key}: {file_paths_dict[key]}")
+
+    # Load mask
+    if os.path.exists(mask_path):
+        mask = nib.load(mask_path).get_fdata()
+    else:
+        mask = np.ones_like(list(images.values())[0])
+
+    # Assume all images have the same shape
+    H, W, D = list(images.values())[0].shape
+
+    # Default to axial middle slice if not specified
+    if slice_indices is None:
+        slice_indices = {'axial': D // 2}
+    orientation = list(slice_indices.keys())[0]
+    idx = slice_indices[orientation]
+
+    # Figure size calculation
+    scale = 0.023
+    max_slice_width = max([H, W, D])
+    fig_width = 3.5 * max_slice_width * scale  # 4 columns + colorbar space
+    fig_height = 3 * max_slice_width * scale + 2.5  # 3 rows
+
+    # Create figure with specified background
+    fig = plt.figure(figsize=(fig_width, fig_height), facecolor=background)
+
+    # Create GridSpec: 3 rows, 5 columns
+    # Columns: [Baseline] [Dose Map] [Colorbar] [Real Follow Up] [Predicted Follow Up]
+    # Row 0: All 4 images with colorbar for dose
+    # Row 1: Empty, Empty, Empty, GT Seg, Pred Seg
+    # Row 2: Empty, Empty, Empty, Real Jac, Pred Jac
+    gs = gridspec.GridSpec(3, 5, figure=fig,
+                          width_ratios=[4, 4, 0.15, 4, 4],
+                          height_ratios=[1, 1, 1],
+                          wspace=0.05,
+                          hspace=0.15,
+                          left=0.02, right=0.98,
+                          top=0.92, bottom=0.05)
+
+    text_color = 'white' if background == 'black' else 'black'
+
+    # Helper function to extract slice
+    def get_slice(data, orientation, idx):
+        if orientation == 'axial':
+            return np.rot90(data[:, :, idx])
+        elif orientation == 'sagittal':
+            return np.rot90(data[:, idx, :])
+        elif orientation == 'coronal':
+            return np.rot90(data[idx, :, :])
+        else:
+            raise ValueError(f"Unknown orientation: {orientation}")
+
+    mask_slice = get_slice(mask, orientation, idx)
+
+    # ===== ROW 0: Prediction row (4 images) =====
+    col_mapping = [0, 1, 3, 4]  # Skip column 2 (reserved for colorbar)
+    dose_im = None
+
+    for i, key in enumerate(pred_keys):
+        col = col_mapping[i]
+        ax = fig.add_subplot(gs[0, col])
+        data = images[key]
+        slice_ = get_slice(data, orientation, idx)
+
+        # Apply clipping if specified
+        if clip_range is not None:
+            slice_ = np.clip(slice_, clip_range[0], clip_range[1])
+
+        if key == 'Dose Map':
+            # Apply mask to dose data
+            masked_slice = slice_.copy().astype(float)
+            masked_slice[mask_slice == 0] = np.nan
+
+            valid_values = masked_slice[~np.isnan(masked_slice)]
+            if len(valid_values) > 0:
+                vmin, vmax = valid_values.min(), valid_values.max()
+            else:
+                vmin, vmax = 0, 1
+
+            dose_im = ax.imshow(masked_slice, cmap=dose_cmap, aspect='equal', vmin=vmin, vmax=vmax)
+        else:
+            vmin, vmax = (None, None)
+            if vmin_vmax_scans and key in vmin_vmax_scans:
+                vmin, vmax = vmin_vmax_scans[key]
+            ax.imshow(slice_, cmap=scan_cmap, aspect='equal', vmin=vmin, vmax=vmax)
+
+        ax.set_title(key, fontsize=font_size, color=text_color, pad=10)
+        ax.set_facecolor(background)
+        ax.axis('off')
+
+    # Add dose colorbar
+    if colorbar and dose_im is not None:
+        dose_ax = fig.axes[1]  # Dose map is second axis
+        dose_pos = dose_ax.get_position()
+
+        cbar_height = dose_pos.height * 0.6
+        cbar_width = 0.01
+        cbar_bottom = dose_pos.y0 + (dose_pos.height - cbar_height) / 2
+        cbar_left = dose_pos.x1 - 0.01
+
+        cbar_ax = fig.add_axes([cbar_left, cbar_bottom, cbar_width, cbar_height])
+        cbar = plt.colorbar(dose_im, cax=cbar_ax, orientation='vertical')
+        cbar.ax.tick_params(colors=text_color, labelsize=font_size-4, width=0.5, length=3)
+        cbar.locator = plt.MaxNLocator(nbins=5)
+        cbar.update_ticks()
+
+    # ===== ROW 1: Segmentation row (2 images, aligned with cols 3 & 4) =====
+    seg_col_mapping = [3, 4]  # Only columns 3 and 4 (Real/Predicted positions)
+
+    for i, key in enumerate(seg_keys):
+        col = seg_col_mapping[i]
+        ax = fig.add_subplot(gs[1, col])
+        data = images[key]
+        slice_ = get_slice(data, orientation, idx)
+
+        ax.imshow(slice_, cmap=seg_cmap, aspect='equal', vmin=0, vmax=3)
+
+        ax.set_title(key, fontsize=font_size, color=text_color, pad=10)
+        ax.set_facecolor(background)
+        ax.axis('off')
+
+    # ===== ROW 2: Jacobian row (2 images with overlays, aligned with cols 3 & 4) =====
+    jac_col_mapping = [3, 4]
+    jac_norm = mcolors.Normalize(vmin=jac_vmin, vmax=jac_vmax)
+    
+    jac_scan_mapping = {
+        'Real Follow Up Jacobian': 'Real Follow Up Scan',
+        'Predicted Follow Up Jacobian': 'Predicted Follow Up Scan',
+    }
+    
+    jac_im = None
+
+    for i, jac_key in enumerate(jac_keys):
+        col = jac_col_mapping[i]
+        ax = fig.add_subplot(gs[2, col])
+        
+        # Get the corresponding scan for the background
+        scan_key = jac_scan_mapping[jac_key]
+        scan_data = images[scan_key]
+        scan_slice = get_slice(scan_data, orientation, idx)
+        
+        # Show grayscale background
+        ax.imshow(scan_slice, cmap=scan_cmap, aspect='equal')
+        
+        # Overlay Jacobian
+        jac_data = images[jac_key]
+        jac_slice = get_slice(jac_data, orientation, idx)
+        
+        # Clip to range
+        jac_slice = np.clip(jac_slice, jac_vmin, jac_vmax)
+        
+        # Mask values near 1 (no change)
+        masked_jac = np.ma.masked_inside(jac_slice, 1 - jac_threshold, 1 + jac_threshold)
+        
+        # Also mask outside the brain
+        masked_jac = np.ma.masked_where(mask_slice == 0, masked_jac)
+        
+        jac_im = ax.imshow(masked_jac, cmap=jac_cmap, norm=jac_norm, alpha=0.9)
+
+        # Title based on the Jacobian key
+        title = jac_key.replace(' Jacobian', '')
+        ax.set_title(f"{title} Jacobian", fontsize=font_size, color=text_color, pad=10)
+        ax.set_facecolor(background)
+        ax.axis('off')
+
+    # Add Jacobian colorbar
+    if jac_im is not None:
+        last_ax = fig.axes[-1]
+        last_pos = last_ax.get_position()
+
+        cbar_height = last_pos.height * 0.6
+        cbar_width = 0.015
+        cbar_bottom = last_pos.y0 + (last_pos.height - cbar_height) / 2
+        cbar_left = last_pos.x1 + 0.015
+
+        cbar_ax = fig.add_axes([cbar_left, cbar_bottom, cbar_width, cbar_height])
+        cbar = plt.colorbar(jac_im, cax=cbar_ax, orientation='vertical')
+        cbar.ax.tick_params(colors=text_color, labelsize=font_size-4, width=0.5, length=3)
+        cbar.locator = plt.MaxNLocator(nbins=5)
+        cbar.update_ticks()
+        cbar_ax.text(3.0, 0.5, 'Jacobian', ha='left', va='center', fontsize=font_size-4,
+                     color=text_color, rotation=90, transform=cbar_ax.transAxes)
+
+    # Save figure
+    plt.savefig(output_path, facecolor=background, bbox_inches='tight', dpi=150)
+    logger.info(f"Saved combined figure to {output_path}")
+    plt.close(fig)
+
+
 def get_plot_datalist(
     datalist: list[dict],
     run_dir: str,
@@ -635,6 +903,41 @@ def plot_predictions(
             )
         else:
             logger.info(f"Segmentation files not found, skipping segmentation plots")
+        
+        # Combined plots - only if both Jacobian and segmentation files exist
+        if gt_jac_exists and pred_jac_exists and gt_seg_exists and pred_seg_exists:
+            logger.info(f"Generating combined plots (prediction + segmentation + jacobian)...")
+            
+            plot_paths["middle_slices_combined"] = str(plot_dir / relative_path).replace(".nii.gz", "_combined.png")
+            plot_paths["tumor_slices_combined"] = str(plot_dir / relative_path).replace(".nii.gz", "_t_combined.png")
+            
+            combined_file_paths_dict = {
+                "Baseline Scan": sample["baseline"],
+                "Dose Map": sample["dose"],
+                "Real Follow Up Scan": sample["gt"],
+                "Predicted Follow Up Scan": sample["pred"],
+                "GT Segmentation": sample["gt_seg"],
+                "Predicted Segmentation": sample["pred_seg"],
+                "Real Follow Up Jacobian": sample["gt_jac"],
+                "Predicted Follow Up Jacobian": sample["pred_jac"],
+            }
+            
+            plot_combined(
+                file_paths_dict=combined_file_paths_dict,
+                mask_path=sample["brain_mask"],
+                output_path=plot_paths["middle_slices_combined"],
+                logger=logger,
+            )
+            
+            plot_combined(
+                file_paths_dict=combined_file_paths_dict,
+                mask_path=sample["brain_mask"],
+                output_path=plot_paths["tumor_slices_combined"],
+                slice_indices={"axial": k},
+                logger=logger,
+            )
+        else:
+            logger.info(f"Cannot generate combined plots (missing jacobian or segmentation files)")
         
         plot_paths_list.append(plot_paths)
     

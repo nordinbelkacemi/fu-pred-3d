@@ -6,3 +6,5 @@ wandb
 runs
 slurm
 **/license.txt
+**/.tex
+**/.bib
