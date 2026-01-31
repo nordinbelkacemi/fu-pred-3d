@@ -696,7 +696,7 @@ def plot_combined(
         last_pos = last_ax.get_position()
 
         cbar_height = last_pos.height * 0.6
-        cbar_width = 0.015
+        cbar_width = 0.01
         cbar_bottom = last_pos.y0 + (last_pos.height - cbar_height) / 2
         cbar_left = last_pos.x1 + 0.015
 
