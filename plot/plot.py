@@ -545,23 +545,23 @@ def plot_combined(
     scale = 0.023
     max_slice_width = max([H, W, D])
     fig_width = 3.5 * max_slice_width * scale  # 4 columns + colorbar space
-    fig_height = 3 * max_slice_width * scale + 2.5  # 3 rows
+    fig_height = 3 * max_slice_width * scale + 1.0  # 3 rows with minimal padding
 
     # Create figure with specified background
     fig = plt.figure(figsize=(fig_width, fig_height), facecolor=background)
 
     # Create GridSpec: 3 rows, 5 columns
     # Columns: [Baseline] [Dose Map] [Colorbar] [Real Follow Up] [Predicted Follow Up]
-    # Row 0: All 4 images with colorbar for dose
-    # Row 1: Empty, Empty, Empty, GT Seg, Pred Seg
-    # Row 2: Empty, Empty, Empty, Real Jac, Pred Jac
+    # Row 0: Segmentations (cols 3 & 4 only)
+    # Row 1: All 4 prediction images with colorbar for dose
+    # Row 2: Jacobians (cols 3 & 4 only)
     gs = gridspec.GridSpec(3, 5, figure=fig,
                           width_ratios=[4, 4, 0.15, 4, 4],
                           height_ratios=[1, 1, 1],
-                          wspace=0.05,
-                          hspace=0.15,
-                          left=0.02, right=0.98,
-                          top=0.92, bottom=0.05)
+                          wspace=0.02,
+                          hspace=0.08,
+                          left=0.01, right=0.99,
+                          top=0.95, bottom=0.02)
 
     text_color = 'white' if background == 'black' else 'black'
 
@@ -578,13 +578,28 @@ def plot_combined(
 
     mask_slice = get_slice(mask, orientation, idx)
 
-    # ===== ROW 0: Prediction row (4 images) =====
+    # ===== ROW 0: Segmentation row (2 images, aligned with cols 3 & 4) =====
+    seg_col_mapping = [3, 4]  # Only columns 3 and 4 (Real/Predicted positions)
+
+    for i, key in enumerate(seg_keys):
+        col = seg_col_mapping[i]
+        ax = fig.add_subplot(gs[0, col])
+        data = images[key]
+        slice_ = get_slice(data, orientation, idx)
+
+        ax.imshow(slice_, cmap=seg_cmap, aspect='equal', vmin=0, vmax=3)
+
+        ax.set_title(key, fontsize=font_size, color=text_color, pad=3)
+        ax.set_facecolor(background)
+        ax.axis('off')
+
+    # ===== ROW 1: Prediction row (4 images) =====
     col_mapping = [0, 1, 3, 4]  # Skip column 2 (reserved for colorbar)
     dose_im = None
 
     for i, key in enumerate(pred_keys):
         col = col_mapping[i]
-        ax = fig.add_subplot(gs[0, col])
+        ax = fig.add_subplot(gs[1, col])
         data = images[key]
         slice_ = get_slice(data, orientation, idx)
 
@@ -610,7 +625,7 @@ def plot_combined(
                 vmin, vmax = vmin_vmax_scans[key]
             ax.imshow(slice_, cmap=scan_cmap, aspect='equal', vmin=vmin, vmax=vmax)
 
-        ax.set_title(key, fontsize=font_size, color=text_color, pad=10)
+        ax.set_title(key, fontsize=font_size, color=text_color, pad=3)
         ax.set_facecolor(background)
         ax.axis('off')
 
@@ -630,20 +645,6 @@ def plot_combined(
         cbar.locator = plt.MaxNLocator(nbins=5)
         cbar.update_ticks()
 
-    # ===== ROW 1: Segmentation row (2 images, aligned with cols 3 & 4) =====
-    seg_col_mapping = [3, 4]  # Only columns 3 and 4 (Real/Predicted positions)
-
-    for i, key in enumerate(seg_keys):
-        col = seg_col_mapping[i]
-        ax = fig.add_subplot(gs[1, col])
-        data = images[key]
-        slice_ = get_slice(data, orientation, idx)
-
-        ax.imshow(slice_, cmap=seg_cmap, aspect='equal', vmin=0, vmax=3)
-
-        ax.set_title(key, fontsize=font_size, color=text_color, pad=10)
-        ax.set_facecolor(background)
-        ax.axis('off')
 
     # ===== ROW 2: Jacobian row (2 images with overlays, aligned with cols 3 & 4) =====
     jac_col_mapping = [3, 4]
@@ -685,7 +686,7 @@ def plot_combined(
 
         # Title based on the Jacobian key
         title = jac_key.replace(' Jacobian', '')
-        ax.set_title(f"{title} Jacobian", fontsize=font_size, color=text_color, pad=10)
+        ax.set_title(f"{title} Jacobian", fontsize=font_size, color=text_color, pad=3)
         ax.set_facecolor(background)
         ax.axis('off')
 
