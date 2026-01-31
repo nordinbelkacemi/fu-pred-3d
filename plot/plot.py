@@ -629,9 +629,9 @@ def plot_combined(
         ax.set_facecolor(background)
         ax.axis('off')
 
-    # Add dose colorbar
     if colorbar and dose_im is not None:
-        dose_ax = fig.axes[1]  # Dose map is second axis
+        # Axes order: 2 seg plots (0,1), then 4 pred plots (2=baseline, 3=dose, 4=real, 5=pred)
+        dose_ax = fig.axes[3]  # Dose map is 4th axis (index 3)
         dose_pos = dose_ax.get_position()
 
         cbar_height = dose_pos.height * 0.6
