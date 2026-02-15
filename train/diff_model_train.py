@@ -115,8 +115,8 @@ def diff_model_train(args: Namespace, rank: int, device: torch.device) -> None:
     logger = setup_logging("diff_model_train")
 
     if rank == 0:
-        logger.info(f"[config] data_root -> {args.embedding_base_dir}.")
-        logger.info(f"[config] data_list -> {args.json_datalist_path}.")
+        logger.info(f"[config] data_base_dir -> {args.embedding_base_dir}.")
+        logger.info(f"[config] json_datalist_path -> {args.json_datalist_path}.")
         logger.info(f"[config] trained_diff_model_path -> {args.trained_diff_model_path}.")
         logger.info(f"[config] lr -> {args.diffusion_unet_train['lr']}.")
         logger.info(f"[config] batch_size -> {args.diffusion_unet_train['batch_size']}.")
