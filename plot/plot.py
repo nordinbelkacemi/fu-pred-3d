@@ -7,6 +7,7 @@ import os
 import numpy as np
 from matplotlib import gridspec
 import matplotlib.colors as mcolors
+from mpl_toolkits.axes_grid1.inset_locator import inset_axes
 
 from utils.visualizer import get_roi_mask_center_indices
 from monai.transforms import LoadImage
@@ -302,13 +303,13 @@ def plot_jacobian(
     # Row heights in pixels (the height of each row's images)
     row_height_px = [slice_dims[o][0] for o in orientations]
 
-    # Figure width: 3 columns (no dose map), each col_width inches
+    # Figure width: 3 columns (tight, no gaps), each col_width inches
     scale = 0.015  # inches per pixel
     col_width = max_width_px * scale
     fig_width = 3 * col_width
 
     # Figure height: sum of row heights (in inches) + colorbar + minimal margins
-    cbar_height_inches = 0.15  # absolute height for colorbar strip
+    cbar_height_inches = 0.20  # Increased to prevent label clipping
     top_margin_inches = 0.35   # minimal space for titles
     bottom_margin_inches = 0.25
     grid_height = sum(rh * scale for rh in row_height_px)
@@ -325,7 +326,7 @@ def plot_jacobian(
     # Create figure with specified background
     fig = plt.figure(figsize=(fig_width, fig_height), facecolor=background)
 
-    # Create GridSpec: 4 rows (3 image + 1 colorbar), 3 columns
+    # Create GridSpec: 4 rows (3 image + 1 colorbar), 3 columns (tight)
     gs = gridspec.GridSpec(4, 3, figure=fig,
                           width_ratios=[1, 1, 1],
                           height_ratios=height_ratios,
@@ -344,6 +345,7 @@ def plot_jacobian(
         'Real Follow Up Scan': 'Real Follow Up Jacobian',
         'Predicted Follow Up Scan': 'Predicted Follow Up Jacobian',
     }
+    
     
     jac_im = None  # Store jacobian image for colorbar
 
@@ -385,15 +387,24 @@ def plot_jacobian(
 
 
 
-    # Add horizontal colorbar below the Jacobian columns
+    # Add narrow horizontal colorbar centered between Real and Predicted columns
     if jac_im is not None:
-        cbar_ax = fig.add_subplot(gs[3, 1:3])  # Row 3, columns 1-2 (Real & Predicted)
+        # Create invisible dummy axis spanning columns 1-2 for positioning
+        dummy_ax = fig.add_subplot(gs[3, 1:3])
+        dummy_ax.axis('off')
+        
+        # Create narrow inset colorbar centered in the dummy axis
+        cbar_ax = inset_axes(dummy_ax,
+                            width="50%",  # 50% of dummy axis width (= width of 1 scan)
+                            height="100%",  # Full height
+                            loc='center',  # Center it
+                            borderpad=0)
+        
         cbar = plt.colorbar(jac_im, cax=cbar_ax, orientation='horizontal')
-
-        cbar.ax.tick_params(colors=text_color, labelsize=font_size-4, width=0.5, length=3)
+        cbar.ax.tick_params(colors=text_color, labelsize=font_size-4, width=0.5, length=3, pad=2)
         cbar.locator = plt.MaxNLocator(nbins=5)
         cbar.update_ticks()
-        cbar.set_label('Jacobian', fontsize=font_size-4, color=text_color)
+        cbar.set_label('Jacobian', fontsize=font_size-6, color=text_color, labelpad=2)
 
     # Save figure
     plt.savefig(output_path, facecolor=background, dpi=150, pad_inches=0)
