@@ -106,7 +106,7 @@ def plot_prediction(
     # Figure height: sum of row heights (in inches) + colorbar + minimal margins
     cbar_height_inches = 0.15  # absolute height for colorbar strip
     top_margin_inches = 0.35   # minimal space for titles
-    bottom_margin_inches = 0.05
+    bottom_margin_inches = 0.25
     grid_height = sum(rh * scale for rh in row_height_px)
     fig_height = grid_height + cbar_height_inches + top_margin_inches + bottom_margin_inches
 
@@ -310,7 +310,7 @@ def plot_jacobian(
     # Figure height: sum of row heights (in inches) + colorbar + minimal margins
     cbar_height_inches = 0.15  # absolute height for colorbar strip
     top_margin_inches = 0.35   # minimal space for titles
-    bottom_margin_inches = 0.05
+    bottom_margin_inches = 0.25
     grid_height = sum(rh * scale for rh in row_height_px)
     fig_height = grid_height + cbar_height_inches + top_margin_inches + bottom_margin_inches
 
