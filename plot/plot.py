@@ -357,7 +357,7 @@ def plot_jacobian(
             slice_ = get_slice(data, orientation, idx)
 
             # Show grayscale background
-            ax.imshow(slice_, cmap=scan_cmap, aspect='auto')
+            ax.imshow(slice_, cmap=scan_cmap, aspect='equal')
             
             # Overlay Jacobian if this is a follow-up image
             if key in jac_mapping:
@@ -524,7 +524,7 @@ def plot_segmentation(
             slice_ = get_slice(data, orientation, idx)
 
             # Display segmentation
-            ax.imshow(slice_, cmap=seg_cmap, aspect='auto', vmin=0, vmax=3)
+            ax.imshow(slice_, cmap=seg_cmap, aspect='equal', vmin=0, vmax=3)
 
             # Column titles only on first row
             if row_idx == 0:
