@@ -81,23 +81,54 @@ def plot_prediction(
         else:
             raise ValueError(f"Unknown orientation: {orientation}")
 
-    # Figure size calculation
-    scale = 0.023
-    max_slice_width = max([H, W, D])
-    fig_width = 3.3 * max_slice_width * scale
-    fig_height = 3 * max_slice_width * scale + 0.5  # 3 rows + colorbar
+    # Compute slice dimensions for each orientation (after rot90)
+    # rot90 swaps rows/cols, so shape (R,C) -> (C,R)
+    slice_dims = {}  # orientation -> (height_px, width_px)
+    for o in orientations:
+        if o == 'axial':      # data[:,:,idx] -> (H,W) -> rot90 -> (W,H)
+            slice_dims[o] = (W, H)
+        elif o == 'sagittal':  # data[:,idx,:] -> (H,D) -> rot90 -> (D,H)
+            slice_dims[o] = (D, H)
+        elif o == 'coronal':   # data[idx,:,:] -> (W,D) -> rot90 -> (D,W)
+            slice_dims[o] = (D, W)
+
+    # All columns show same-shaped images per row, so column width = max width across rows
+    max_width_px = max(sd[1] for sd in slice_dims.values())
+
+    # Row heights in pixels (the height of each row's images)
+    row_height_px = [slice_dims[o][0] for o in orientations]
+
+    # Figure width: 4 columns, each col_width inches
+    scale = 0.015  # inches per pixel
+    col_width = max_width_px * scale
+    fig_width = 4 * col_width
+
+    # Figure height: sum of row heights (in inches) + colorbar + minimal margins
+    cbar_height_inches = 0.15  # absolute height for colorbar strip
+    top_margin_inches = 0.35   # minimal space for titles
+    bottom_margin_inches = 0.05
+    grid_height = sum(rh * scale for rh in row_height_px)
+    fig_height = grid_height + cbar_height_inches + top_margin_inches + bottom_margin_inches
+
+    top = 1 - top_margin_inches / fig_height
+    bottom = (bottom_margin_inches + cbar_height_inches) / fig_height
+
+    # Height ratios: proportional to pixel heights for image rows, colorbar is fixed
+    # Convert cbar to the same units as the row pixel heights
+    cbar_ratio_in_px = cbar_height_inches / scale
+    height_ratios = row_height_px + [cbar_ratio_in_px]
 
     # Create figure with specified background
     fig = plt.figure(figsize=(fig_width, fig_height), facecolor=background)
 
-    # Create GridSpec: 4 rows, 4 columns (row 4 for colorbar)
+    # Create GridSpec: 4 rows (3 image + 1 colorbar), 4 columns
     gs = gridspec.GridSpec(4, 4, figure=fig,
                           width_ratios=[1, 1, 1, 1],
-                          height_ratios=[1, 1, 1, 0.05],
-                          wspace=0.05,
-                          hspace=0.02,
-                          left=0.02, right=0.98,
-                          top=0.94, bottom=0.02)
+                          height_ratios=height_ratios,
+                          wspace=0,
+                          hspace=0,
+                          left=0.0, right=1.0,
+                          top=top, bottom=bottom)
 
     text_color = 'white' if background == 'black' else 'black'
 
@@ -125,19 +156,22 @@ def plot_prediction(
                 valid_values = masked_slice[~np.isnan(masked_slice)]
                 if len(valid_values) > 0:
                     vmin, vmax = valid_values.min(), valid_values.max()
+                    # Guard against vmin == vmax (uniform dose)
+                    if vmin == vmax:
+                        vmax = vmin + 1
                 else:
                     vmin, vmax = 0, 1
 
-                dose_im = ax.imshow(masked_slice, cmap=dose_cmap, aspect='equal', vmin=vmin, vmax=vmax)
+                dose_im = ax.imshow(masked_slice, cmap=dose_cmap, aspect='auto', vmin=vmin, vmax=vmax)
             else:
                 vmin, vmax = (None, None)
                 if vmin_vmax_scans and key in vmin_vmax_scans:
                     vmin, vmax = vmin_vmax_scans[key]
-                ax.imshow(slice_, cmap=scan_cmap, aspect='equal', vmin=vmin, vmax=vmax)
+                ax.imshow(slice_, cmap=scan_cmap, aspect='auto', vmin=vmin, vmax=vmax)
 
             # Column titles only on first row
             if row_idx == 0:
-                ax.set_title(key, fontsize=font_size, color=text_color, pad=10)
+                ax.set_title(key, fontsize=font_size, color=text_color, pad=3)
 
             ax.set_facecolor(background)
             ax.axis('off')
@@ -154,7 +188,7 @@ def plot_prediction(
         cbar.update_ticks()
 
     # Save figure
-    plt.savefig(output_path, facecolor=background, bbox_inches='tight', dpi=150)
+    plt.savefig(output_path, facecolor=background, dpi=150, pad_inches=0)
     logger.info(f"Saved prediction figure to {output_path}")
     plt.close(fig)
 
@@ -252,23 +286,53 @@ def plot_jacobian(
         else:
             raise ValueError(f"Unknown orientation: {orientation}")
 
-    # Figure size calculation
-    scale = 0.023
-    max_slice_width = max([H, W, D])
-    fig_width = 2.5 * max_slice_width * scale
-    fig_height = 3 * max_slice_width * scale + 0.5  # 3 rows + colorbar
+    # Compute slice dimensions for each orientation (after rot90)
+    slice_dims = {}  # orientation -> (height_px, width_px)
+    for o in orientations:
+        if o == 'axial':      # data[:,:,idx] -> (H,W) -> rot90 -> (W,H)
+            slice_dims[o] = (W, H)
+        elif o == 'sagittal':  # data[:,idx,:] -> (H,D) -> rot90 -> (D,H)
+            slice_dims[o] = (D, H)
+        elif o == 'coronal':   # data[idx,:,:] -> (W,D) -> rot90 -> (D,W)
+            slice_dims[o] = (D, W)
+
+    # All columns show same-shaped images per row, so column width = max width across rows
+    max_width_px = max(sd[1] for sd in slice_dims.values())
+
+    # Row heights in pixels (the height of each row's images)
+    row_height_px = [slice_dims[o][0] for o in orientations]
+
+    # Figure width: 3 columns (no dose map), each col_width inches
+    scale = 0.015  # inches per pixel
+    col_width = max_width_px * scale
+    fig_width = 3 * col_width
+
+    # Figure height: sum of row heights (in inches) + colorbar + minimal margins
+    cbar_height_inches = 0.15  # absolute height for colorbar strip
+    top_margin_inches = 0.35   # minimal space for titles
+    bottom_margin_inches = 0.05
+    grid_height = sum(rh * scale for rh in row_height_px)
+    fig_height = grid_height + cbar_height_inches + top_margin_inches + bottom_margin_inches
+
+    top = 1 - top_margin_inches / fig_height
+    bottom = (bottom_margin_inches + cbar_height_inches) / fig_height
+
+    # Height ratios: proportional to pixel heights for image rows, colorbar is fixed
+    # Convert cbar to the same units as the row pixel heights
+    cbar_ratio_in_px = cbar_height_inches / scale
+    height_ratios = row_height_px + [cbar_ratio_in_px]
 
     # Create figure with specified background
     fig = plt.figure(figsize=(fig_width, fig_height), facecolor=background)
 
-    # Create GridSpec: 4 rows, 3 columns (row 4 for colorbar)
+    # Create GridSpec: 4 rows (3 image + 1 colorbar), 3 columns
     gs = gridspec.GridSpec(4, 3, figure=fig,
                           width_ratios=[1, 1, 1],
-                          height_ratios=[1, 1, 1, 0.05],
-                          wspace=0.05,
-                          hspace=0.02,
-                          left=0.02, right=0.98,
-                          top=0.94, bottom=0.02)
+                          height_ratios=height_ratios,
+                          wspace=0,
+                          hspace=0,
+                          left=0.0, right=1.0,
+                          top=top, bottom=bottom)
 
     text_color = 'white' if background == 'black' else 'black'
 
@@ -293,7 +357,7 @@ def plot_jacobian(
             slice_ = get_slice(data, orientation, idx)
 
             # Show grayscale background
-            ax.imshow(slice_, cmap=scan_cmap, aspect='equal')
+            ax.imshow(slice_, cmap=scan_cmap, aspect='auto')
             
             # Overlay Jacobian if this is a follow-up image
             if key in jac_mapping:
@@ -315,7 +379,7 @@ def plot_jacobian(
 
             # Column titles only on first row
             if row_idx == 0:
-                ax.set_title(key, fontsize=font_size, color=text_color, pad=10)
+                ax.set_title(key, fontsize=font_size, color=text_color, pad=3)
             ax.set_facecolor(background)
             ax.axis('off')
 
@@ -332,7 +396,7 @@ def plot_jacobian(
         cbar.set_label('Jacobian', fontsize=font_size-4, color=text_color)
 
     # Save figure
-    plt.savefig(output_path, facecolor=background, bbox_inches='tight', dpi=150)
+    plt.savefig(output_path, facecolor=background, dpi=150, pad_inches=0)
     logger.info(f"Saved Jacobian overlay figure to {output_path}")
     plt.close(fig)
 
@@ -401,22 +465,50 @@ def plot_segmentation(
         else:
             raise ValueError(f"Unknown orientation: {orientation}")
 
-    # Figure size calculation
-    scale = 0.023
-    max_slice_width = max([H, W, D])
-    fig_width = 1.7 * max_slice_width * scale  # 2 columns
-    fig_height = 3 * max_slice_width * scale + 0.5  # 3 rows
+    # Compute slice dimensions for each orientation (after rot90)
+    slice_dims = {}  # orientation -> (height_px, width_px)
+    for o in orientations:
+        if o == 'axial':      # data[:,:,idx] -> (H,W) -> rot90 -> (W,H)
+            slice_dims[o] = (W, H)
+        elif o == 'sagittal':  # data[:,idx,:] -> (H,D) -> rot90 -> (D,H)
+            slice_dims[o] = (D, H)
+        elif o == 'coronal':   # data[idx,:,:] -> (W,D) -> rot90 -> (D,W)
+            slice_dims[o] = (D, W)
+
+    # All columns show same-shaped images per row, so column width = max width across rows
+    max_width_px = max(sd[1] for sd in slice_dims.values())
+
+    # Row heights in pixels (the height of each row's images)
+    row_height_px = [slice_dims[o][0] for o in orientations]
+
+    # Figure width: 2 columns (segmentation), each col_width inches
+    scale = 0.015  # inches per pixel
+    col_width = max_width_px * scale
+    fig_width = 2 * col_width
+
+    # Figure height: sum of row heights (in inches) + minimal margins (no colorbar)
+    top_margin_inches = 0.35   # minimal space for titles
+    bottom_margin_inches = 0.05
+    grid_height = sum(rh * scale for rh in row_height_px)
+    fig_height = grid_height + top_margin_inches + bottom_margin_inches
+
+    top = 1 - top_margin_inches / fig_height
+    bottom = bottom_margin_inches / fig_height
+
+    # Height ratios: proportional to pixel heights for image rows
+    height_ratios = row_height_px
 
     # Create figure with specified background
     fig = plt.figure(figsize=(fig_width, fig_height), facecolor=background)
 
-    # Create GridSpec: 3 rows, 2 columns
+    # Create GridSpec: 3 rows, 2 columns (no colorbar row)
     gs = gridspec.GridSpec(3, 2, figure=fig,
                           width_ratios=[1, 1],
-                          wspace=0.05,
-                          hspace=0.02,
-                          left=0.02, right=0.98,
-                          top=0.94, bottom=0.02)
+                          height_ratios=height_ratios,
+                          wspace=0,
+                          hspace=0,
+                          left=0.0, right=1.0,
+                          top=top, bottom=bottom)
 
     text_color = 'white' if background == 'black' else 'black'
     
@@ -432,18 +524,18 @@ def plot_segmentation(
             slice_ = get_slice(data, orientation, idx)
 
             # Display segmentation
-            ax.imshow(slice_, cmap=seg_cmap, aspect='equal', vmin=0, vmax=3)
+            ax.imshow(slice_, cmap=seg_cmap, aspect='auto', vmin=0, vmax=3)
 
             # Column titles only on first row
             if row_idx == 0:
-                ax.set_title(key, fontsize=font_size, color=text_color, pad=10)
+                ax.set_title(key, fontsize=font_size, color=text_color, pad=3)
             ax.set_facecolor(background)
             ax.axis('off')
 
 
 
     # Save figure
-    plt.savefig(output_path, facecolor=background, bbox_inches='tight', dpi=150)
+    plt.savefig(output_path, facecolor=background, dpi=150, pad_inches=0)
     logger.info(f"Saved segmentation figure to {output_path}")
     plt.close(fig)
 
