@@ -84,25 +84,23 @@ def plot_prediction(
     # Figure size calculation
     scale = 0.023
     max_slice_width = max([H, W, D])
-    fig_width = 3 * max_slice_width * scale
-    fig_height = 3 * max_slice_width * scale + 1.5  # 3 rows
+    fig_width = 3.3 * max_slice_width * scale
+    fig_height = 3 * max_slice_width * scale + 0.5  # 3 rows + colorbar
 
     # Create figure with specified background
     fig = plt.figure(figsize=(fig_width, fig_height), facecolor=background)
 
-    # Create GridSpec: 3 rows, 5 columns
-    # Columns: [Baseline] [Dose Map] [Colorbar] [Real Follow Up] [Predicted Follow Up]
-    gs = gridspec.GridSpec(3, 5, figure=fig,
-                          width_ratios=[4, 4, 0.15, 4, 4],
+    # Create GridSpec: 4 rows, 4 columns (row 4 for colorbar)
+    gs = gridspec.GridSpec(4, 4, figure=fig,
+                          width_ratios=[1, 1, 1, 1],
+                          height_ratios=[1, 1, 1, 0.05],
                           wspace=0.05,
-                          hspace=0.15,
-                          left=0.06, right=0.98,
-                          top=0.92, bottom=0.02)
+                          hspace=0.02,
+                          left=0.02, right=0.98,
+                          top=0.94, bottom=0.02)
 
     text_color = 'white' if background == 'black' else 'black'
 
-    # Column mapping: image index -> grid column
-    col_mapping = [0, 1, 3, 4]  # Skip column 2 (reserved for colorbar)
 
     dose_im = None  # Store dose image for colorbar
 
@@ -111,8 +109,7 @@ def plot_prediction(
         mask_slice = get_slice(mask, orientation, idx)
 
         for i, key in enumerate(expected_keys):
-            col = col_mapping[i]
-            ax = fig.add_subplot(gs[row_idx, col])
+            ax = fig.add_subplot(gs[row_idx, i])
             data = images[key]
             slice_ = get_slice(data, orientation, idx)
 
@@ -145,28 +142,12 @@ def plot_prediction(
             ax.set_facecolor(background)
             ax.axis('off')
 
-        # Row label on the left
-        row_label_ax = fig.add_subplot(gs[row_idx, 0])
-        row_label_ax.set_visible(False)
-        fig.text(0.02, row_label_ax.get_position().y0 + row_label_ax.get_position().height / 2,
-                 orientation.capitalize(), fontsize=font_size, color=text_color,
-                 ha='center', va='center', rotation=90)
 
-    # Add colorbar next to dose map if requested
+
+    # Add horizontal colorbar below the dose map column
     if colorbar and dose_im is not None:
-        # Use the middle row's dose map axis for vertical centering
-        # Axes are added: 3 rows * 4 cols = 12 image axes, then 3 row_label axes
-        # Middle row dose map: row 1, col index 1 -> axes index 4 + 1 = 5
-        dose_ax = fig.axes[5]
-        dose_pos = dose_ax.get_position()
-
-        cbar_height = dose_pos.height * 0.6
-        cbar_width = 0.01
-        cbar_bottom = dose_pos.y0 + (dose_pos.height - cbar_height) / 2
-        cbar_left = dose_pos.x1 - 0.01
-
-        cbar_ax = fig.add_axes([cbar_left, cbar_bottom, cbar_width, cbar_height])
-        cbar = plt.colorbar(dose_im, cax=cbar_ax, orientation='vertical')
+        cbar_ax = fig.add_subplot(gs[3, 1])  # Row 3, column 1 (dose column)
+        cbar = plt.colorbar(dose_im, cax=cbar_ax, orientation='horizontal')
 
         cbar.ax.tick_params(colors=text_color, labelsize=font_size-4, width=0.5, length=3)
         cbar.locator = plt.MaxNLocator(nbins=5)
@@ -275,18 +256,19 @@ def plot_jacobian(
     scale = 0.023
     max_slice_width = max([H, W, D])
     fig_width = 2.5 * max_slice_width * scale
-    fig_height = 3 * max_slice_width * scale + 1.5  # 3 rows
+    fig_height = 3 * max_slice_width * scale + 0.5  # 3 rows + colorbar
 
     # Create figure with specified background
     fig = plt.figure(figsize=(fig_width, fig_height), facecolor=background)
 
-    # Create GridSpec: 3 rows, 3 columns
-    gs = gridspec.GridSpec(3, 3, figure=fig,
+    # Create GridSpec: 4 rows, 3 columns (row 4 for colorbar)
+    gs = gridspec.GridSpec(4, 3, figure=fig,
                           width_ratios=[1, 1, 1],
+                          height_ratios=[1, 1, 1, 0.05],
                           wspace=0.05,
-                          hspace=0.15,
-                          left=0.06, right=0.92,
-                          top=0.92, bottom=0.02)
+                          hspace=0.02,
+                          left=0.02, right=0.98,
+                          top=0.94, bottom=0.02)
 
     text_color = 'white' if background == 'black' else 'black'
 
@@ -337,35 +319,17 @@ def plot_jacobian(
             ax.set_facecolor(background)
             ax.axis('off')
 
-        # Row label on the left
-        row_label_ax = fig.add_subplot(gs[row_idx, 0])
-        row_label_ax.set_visible(False)
-        fig.text(0.02, row_label_ax.get_position().y0 + row_label_ax.get_position().height / 2,
-                 orientation.capitalize(), fontsize=font_size, color=text_color,
-                 ha='center', va='center', rotation=90)
 
-    # Add colorbar for Jacobian if we have an overlay
+
+    # Add horizontal colorbar below the Jacobian columns
     if jac_im is not None:
-        # Use the middle row's last axis for vertical centering
-        # 3 rows * 3 cols = 9 image axes, then 3 row_label axes
-        # Middle row last col: row 1, col 2 -> axes index 3 + 2 = 5
-        mid_ax = fig.axes[5]
-        mid_pos = mid_ax.get_position()
-
-        cbar_height = mid_pos.height * 0.6
-        cbar_width = 0.015
-        cbar_bottom = mid_pos.y0 + (mid_pos.height - cbar_height) / 2
-        cbar_left = mid_pos.x1 + 0.015
-
-        cbar_ax = fig.add_axes([cbar_left, cbar_bottom, cbar_width, cbar_height])
-        cbar = plt.colorbar(jac_im, cax=cbar_ax, orientation='vertical')
+        cbar_ax = fig.add_subplot(gs[3, 1:3])  # Row 3, columns 1-2 (Real & Predicted)
+        cbar = plt.colorbar(jac_im, cax=cbar_ax, orientation='horizontal')
 
         cbar.ax.tick_params(colors=text_color, labelsize=font_size-4, width=0.5, length=3)
         cbar.locator = plt.MaxNLocator(nbins=5)
         cbar.update_ticks()
-        
-        cbar_ax.text(3.0, 0.5, 'Jacobian', ha='left', va='center', fontsize=font_size-4, 
-                     color=text_color, rotation=90, transform=cbar_ax.transAxes)
+        cbar.set_label('Jacobian', fontsize=font_size-4, color=text_color)
 
     # Save figure
     plt.savefig(output_path, facecolor=background, bbox_inches='tight', dpi=150)
@@ -441,7 +405,7 @@ def plot_segmentation(
     scale = 0.023
     max_slice_width = max([H, W, D])
     fig_width = 1.7 * max_slice_width * scale  # 2 columns
-    fig_height = 3 * max_slice_width * scale + 1.5  # 3 rows
+    fig_height = 3 * max_slice_width * scale + 0.5  # 3 rows
 
     # Create figure with specified background
     fig = plt.figure(figsize=(fig_width, fig_height), facecolor=background)
@@ -450,9 +414,9 @@ def plot_segmentation(
     gs = gridspec.GridSpec(3, 2, figure=fig,
                           width_ratios=[1, 1],
                           wspace=0.05,
-                          hspace=0.15,
-                          left=0.06, right=0.98,
-                          top=0.92, bottom=0.02)
+                          hspace=0.02,
+                          left=0.02, right=0.98,
+                          top=0.94, bottom=0.02)
 
     text_color = 'white' if background == 'black' else 'black'
     
@@ -476,12 +440,7 @@ def plot_segmentation(
             ax.set_facecolor(background)
             ax.axis('off')
 
-        # Row label on the left
-        row_label_ax = fig.add_subplot(gs[row_idx, 0])
-        row_label_ax.set_visible(False)
-        fig.text(0.02, row_label_ax.get_position().y0 + row_label_ax.get_position().height / 2,
-                 orientation.capitalize(), fontsize=font_size, color=text_color,
-                 ha='center', va='center', rotation=90)
+
 
     # Save figure
     plt.savefig(output_path, facecolor=background, bbox_inches='tight', dpi=150)
