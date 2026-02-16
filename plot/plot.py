@@ -162,12 +162,12 @@ def plot_prediction(
                 else:
                     vmin, vmax = 0, 1
 
-                dose_im = ax.imshow(masked_slice, cmap=dose_cmap, aspect='auto', vmin=vmin, vmax=vmax)
+                dose_im = ax.imshow(masked_slice, cmap=dose_cmap, aspect='equal', vmin=vmin, vmax=vmax)
             else:
                 vmin, vmax = (None, None)
                 if vmin_vmax_scans and key in vmin_vmax_scans:
                     vmin, vmax = vmin_vmax_scans[key]
-                ax.imshow(slice_, cmap=scan_cmap, aspect='auto', vmin=vmin, vmax=vmax)
+                ax.imshow(slice_, cmap=scan_cmap, aspect='equal', vmin=vmin, vmax=vmax)
 
             # Column titles only on first row
             if row_idx == 0:
