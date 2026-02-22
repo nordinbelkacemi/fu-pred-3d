@@ -110,8 +110,11 @@ def run_dist(f, args: Namespace):
         rank = 0
         local_rank = 0
 
-    device = torch.device("cuda", local_rank)
-    torch.cuda.set_device(device)
+    if torch.cuda.is_available():
+        device = torch.device("cuda", local_rank)
+        torch.cuda.set_device(device)
+    else:
+        device = torch.device("cpu")
     
     f(args, rank, device)
 
