@@ -204,9 +204,9 @@ def plot_jacobian(
     scan_cmap: str = 'gray',
     jac_cmap: str = 'jet',
     background: str = 'black',
-    jac_vmin: float = 0.0,
-    jac_vmax: float = 2.0,
-    jac_threshold: float = 0.33,
+    jac_vmin: float = -1.0,
+    jac_vmax: float = 1.0,
+    jac_threshold: float = 0.1,
 ):
     """
     Plots 3 medical images across 3 rows (axial, sagittal, coronal):

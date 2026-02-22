@@ -242,7 +242,13 @@ class JacobianMAE(Metric):
             for cmd in cmds:
                 run_apptainer_cmd(cmd, logger)
             
-            logger.info(f"Saved {key}_jac to {jac_path}")
+            # Save as float32
+            jac_img = nib.load(jac_path)
+            nib.save(nib.Nifti1Image(jac_img.get_fdata().astype(np.float32), jac_img.affine), jac_path)
+            
+            # Remove displacement field
+            Path(disp_path).unlink(missing_ok=True)
+            logger.info(f"Saved {key}_jac to {jac_path} (float32), removed displacement field")
     
     def compute(self, data):
         return {"jac_mae": mae(data["pred_jac"], data["gt_jac"]).item()}
