@@ -84,7 +84,7 @@ def run_apptainer_cmd(cmd: list[str], logger=None):
             "See README for container installation."
         )
     
-    full_cmd = ["apptainer", "exec", "--env", "CUDA_VISIBLE_DEVICES=-1"]
+    full_cmd = ["apptainer", "exec", "--env", "CUDA_VISIBLE_DEVICES=0"]
     
     # Add bind paths if specified
     bind_path = os.getenv("APPTAINER_BINDPATH")
