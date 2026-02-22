@@ -2,6 +2,7 @@ import subprocess
 import os
 import torch.distributed as dist
 
+import pandas as pd
 from monai.transforms import (
     LoadImaged,
     ClipIntensityPercentilesd,
@@ -10,21 +11,32 @@ from monai.transforms import (
 )
 
 def load_data(paths: dict) -> dict:
-    """Loads images with MONAI transforms.
-    - LoadImaged returns MetaTensor (torch.float32 by default)
+    """Loads images with MONAI transforms, and CSVs with pandas.
+    - Image keys: LoadImaged returns MetaTensor (torch.float32 by default)
     - "gt" key gets preprocessing: ClipIntensityPercentiles + ScaleIntensity
+    - CSV keys (paths ending in .csv): loaded as pandas DataFrames
     """
-    keys = list(paths.keys())
+    # Separate CSV paths from image paths
+    csv_paths = {k: v for k, v in paths.items() if v.endswith(".csv")}
+    image_paths = {k: v for k, v in paths.items() if not v.endswith(".csv")}
     
-    transforms = [LoadImaged(keys=keys, ensure_channel_first=True)]
-
-    if "gt" in keys:
-        transforms.extend([
-            ClipIntensityPercentilesd(keys=["gt"], lower=0.1, upper=99.9),
-            ScaleIntensityd(keys=["gt"], minv=0.0, maxv=1.0),
-        ])
+    # Load images with MONAI
+    data = {}
+    if image_paths:
+        keys = list(image_paths.keys())
+        transforms = [LoadImaged(keys=keys, ensure_channel_first=True)]
+        if "gt" in keys:
+            transforms.extend([
+                ClipIntensityPercentilesd(keys=["gt"], lower=0.1, upper=99.9),
+                ScaleIntensityd(keys=["gt"], minv=0.0, maxv=1.0),
+            ])
+        data = Compose(transforms)(image_paths)
     
-    return Compose(transforms)(paths)
+    # Load CSVs with pandas
+    for key, path in csv_paths.items():
+        data[key] = pd.read_csv(path)
+    
+    return data
 
 
 def flatten_metric_input_paths(sample: dict, metrics: list) -> dict:

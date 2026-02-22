@@ -236,7 +236,7 @@ class JacobianMAE(Metric):
             
             cmds = [
                 ["mri_synthmorph", "-t", disp_path, "--threads", "10", baseline, inputs[key]],
-                ["CreateJacobianDeterminantImage", "3", disp_path, jac_path],
+                ["CreateJacobianDeterminantImage", "3", disp_path, jac_path, "1"],
                 ["fslcpgeom", baseline, jac_path, "-d"],
             ]
             for cmd in cmds:
@@ -246,3 +246,74 @@ class JacobianMAE(Metric):
     
     def compute(self, data):
         return {"jac_mae": mae(data["pred_jac"], data["gt_jac"]).item()}
+
+
+class HippocampusVolume(Metric):
+    """Hippocampus volumes from SynthSeg for predicted and ground-truth scans.
+    
+    Runs mri_synthseg on pred and gt to obtain per-region volume CSVs.
+    Returns left and right hippocampus volumes for both pred and gt.
+    """
+    name = "hippo_vol"
+    output_dir = "segmentations"
+
+    def get_paths(self, sample, run_dir, data_base_dir):
+        base = super().get_paths(sample, run_dir, data_base_dir)
+        gt_path = Path(sample["image"])
+        relative_path = gt_path.relative_to(Path(data_base_dir))
+        stem = relative_path.stem.replace(".nii", "")
+        seg_dir = Path(run_dir) / self.output_dir / relative_path.parent
+
+        return {
+            "pred_and_data_paths": {
+                **base["metric_input_paths"],
+                "pred_synthseg": str(seg_dir / f"{stem}_pred_synthseg.nii.gz"),
+                "gt_synthseg": str(seg_dir / f"{stem}_gt_synthseg.nii.gz"),
+            },
+            "metric_input_paths": {
+                "pred_vol_csv": str(seg_dir / f"{stem}_pred_synthseg.csv"),
+                "gt_vol_csv": str(seg_dir / f"{stem}_gt_synthseg.csv"),
+            },
+        }
+
+    def compute_inputs(self, pred_and_data_paths, metric_input_paths, logger):
+        """Run mri_synthseg on pred and gt to produce segmentation NIfTIs and volume CSVs."""
+        seg_dir = Path(pred_and_data_paths["pred_synthseg"]).parent
+        seg_dir.mkdir(parents=True, exist_ok=True)
+
+        inputs = {
+            "pred": pred_and_data_paths["pred"],
+            "gt": pred_and_data_paths["gt"],
+        }
+        for key in ["pred", "gt"]:
+            seg_path = pred_and_data_paths[f"{key}_synthseg"]
+            vol_csv = metric_input_paths[f"{key}_vol_csv"]
+
+            if Path(seg_path).exists() and Path(vol_csv).exists():
+                logger.info(f"SynthSeg outputs exist for {key}, skipping")
+                continue
+
+            run_apptainer_cmd(
+                [
+                    "mri_synthseg",
+                    "--i", inputs[key],
+                    "--o", seg_path,
+                    "--fast",
+                    "--threads", "4",
+                    "--vol", vol_csv,
+                ],
+                logger,
+            )
+            logger.info(f"Saved {key} synthseg to {seg_path} and volumes to {vol_csv}")
+
+    def compute(self, data):
+        """Return left and right hippocampus volumes for pred and gt."""
+        pred_vol = data["pred_vol_csv"]
+        gt_vol = data["gt_vol_csv"]
+
+        return {
+            "hippo_vol_left_pred": pred_vol["left hippocampus"].iloc[0],
+            "hippo_vol_left_gt": gt_vol["left hippocampus"].iloc[0],
+            "hippo_vol_right_pred": pred_vol["right hippocampus"].iloc[0],
+            "hippo_vol_right_gt": gt_vol["right hippocampus"].iloc[0],
+        }
