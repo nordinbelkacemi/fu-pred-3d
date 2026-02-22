@@ -32,7 +32,8 @@
             "psnr",
             "ssim",
             "dice",
-            "jac_mae"
+            "jac_mae",
+            "hippo_vol"
         ],
         "metrics_slice_range": [
             42,
