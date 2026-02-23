@@ -21,6 +21,7 @@ from models.autoencoder import load_autoencoder
 from models.diff_model import load_diff_model
 from models.controlnet import load_controlnet
 from plot.plot import plot_predictions
+from plot.plot_longitudinal import plot_longitudinal_predictions
 from plot.metrics_summary_plot import plot_all_metrics_summary, plot_dice_by_time, plot_image_quality_by_time, plot_hippo_vol_by_time
 from utils.utils import (
     ReconModel,
@@ -276,6 +277,13 @@ def main(args: Namespace, rank: int, device: torch.device) -> None:
             plot_hippo_vol_by_time(results_df, str(plots_dir))
         
         plot_predictions(
+            dataloader=test_dataloader,
+            run_dir=str(run_dir),
+            args=args,
+            logger=logger,
+        )
+
+        plot_longitudinal_predictions(
             dataloader=test_dataloader,
             run_dir=str(run_dir),
             args=args,

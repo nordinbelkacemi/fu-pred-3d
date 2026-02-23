@@ -773,6 +773,7 @@ def get_plot_datalist(
             "gt": str(gt_path),
             "baseline": sample["baseline"],
             "dose": sample["dose"],
+            "fu_time": sample.get("fu_time", 0),
             "brain_mask": str(session_dir / args.brain_mask_filename),
             "roi_mask": sample["roi_mask"],
             "gt_jac": str(jac_subdir / f"{stem}_gt_jac.nii.gz"),
