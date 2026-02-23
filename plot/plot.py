@@ -7,6 +7,7 @@ import os
 import numpy as np
 from matplotlib import gridspec
 import matplotlib.colors as mcolors
+from matplotlib.patches import Rectangle, ConnectionPatch
 from mpl_toolkits.axes_grid1.inset_locator import inset_axes
 
 from utils.visualizer import get_roi_mask_center_indices
@@ -34,7 +35,7 @@ def plot_prediction(
     """
 
     # Expected order of images
-    expected_keys = ['Baseline Scan', 'Dose Map', 'Real Follow Up Scan', 'Predicted Follow Up Scan']
+    expected_keys = ['Baseline Scan', 'Dose Map', 'Real Follow-up Scan', 'Predicted Follow-up Scan']
 
     # Verify all required keys are present
     for key in expected_keys:
@@ -55,13 +56,41 @@ def plot_prediction(
     else:
         mask = np.ones_like(list(images.values())[0])
 
+    # Crop arrays tightly around ROI (prioritize brain mask, fallback to baseline)
+    ref_for_crop = mask
+    if np.all(mask == 1) and 'Baseline Scan' in images:
+        ref_for_crop = images['Baseline Scan']
+    
+    coords = np.argwhere(ref_for_crop > 0)
+    if len(coords) > 0:
+        h0, w0, d0 = coords.min(axis=0)
+        h1, w1, d1 = coords.max(axis=0)
+        
+        pad = 10 
+        orig_H, orig_W, orig_D = mask.shape
+        h0, h1 = max(0, h0 - pad), min(orig_H, h1 + pad + 1)
+        w0, w1 = max(0, w0 - pad), min(orig_W, w1 + pad + 1)
+        d0, d1 = max(0, d0 - pad), min(orig_D, d1 + pad + 1)
+        
+        mask = mask[h0:h1, w0:w1, d0:d1]
+        for key in images:
+            images[key] = images[key][h0:h1, w0:w1, d0:d1]
+            
+        if slice_indices:
+            if 'axial' in slice_indices:
+                slice_indices['axial'] = max(0, min(d1-d0-1, slice_indices['axial'] - d0))
+            if 'sagittal' in slice_indices:
+                slice_indices['sagittal'] = max(0, min(w1-w0-1, slice_indices['sagittal'] - w0))
+            if 'coronal' in slice_indices:
+                slice_indices['coronal'] = max(0, min(h1-h0-1, slice_indices['coronal'] - h0))
+
     # Assume all images have the same shape
     H, W, D = list(images.values())[0].shape
 
     # All 3 orientations
     orientations = ['axial', 'sagittal', 'coronal']
 
-    # Default to middle slices if not specified
+    # Default to middle slices if not specified (in case mask was empty or slice_indices wasn't fully populated)
     if slice_indices is None:
         slice_indices = {}
     if 'axial' not in slice_indices:
@@ -99,31 +128,31 @@ def plot_prediction(
     # Row heights in pixels (the height of each row's images)
     row_height_px = [slice_dims[o][0] for o in orientations]
 
-    # Figure width: 4 columns, each col_width inches
+    # Figure dimensions
     scale = 0.015  # inches per pixel
     col_width = max_width_px * scale
     fig_width = 4 * col_width
 
-    # Figure height: sum of row heights (in inches) + colorbar + minimal margins
-    cbar_height_inches = 0.15  # absolute height for colorbar strip
+    # Figure height: sum of row heights (in inches) + zoom row + colorbar + minimal margins
+    zoom_row_height_px = row_height_px[-1]  # Zoom the sagittal row
+    cbar_height_inches = 1.2  # absolute height for colorbar strip, increased for more Y margins
     top_margin_inches = 0.35   # minimal space for titles
-    bottom_margin_inches = 0.25
-    grid_height = sum(rh * scale for rh in row_height_px)
+    bottom_margin_inches = 0.45  # Minimal space for bottom labels
+    grid_height = sum(rh * scale for rh in row_height_px) + (zoom_row_height_px * scale)
     fig_height = grid_height + cbar_height_inches + top_margin_inches + bottom_margin_inches
 
     top = 1 - top_margin_inches / fig_height
-    bottom = (bottom_margin_inches + cbar_height_inches) / fig_height
+    bottom = bottom_margin_inches / fig_height
 
     # Height ratios: proportional to pixel heights for image rows, colorbar is fixed
-    # Convert cbar to the same units as the row pixel heights
     cbar_ratio_in_px = cbar_height_inches / scale
-    height_ratios = row_height_px + [cbar_ratio_in_px]
+    height_ratios = row_height_px + [cbar_ratio_in_px, zoom_row_height_px]
 
     # Create figure with specified background
     fig = plt.figure(figsize=(fig_width, fig_height), facecolor=background)
 
-    # Create GridSpec: 4 rows (3 image + 1 colorbar), 4 columns
-    gs = gridspec.GridSpec(4, 4, figure=fig,
+    # Create GridSpec: 5 rows (3 anatomy + 1 colorbar + 1 zoom), 4 columns
+    gs = gridspec.GridSpec(5, 4, figure=fig,
                           width_ratios=[1, 1, 1, 1],
                           height_ratios=height_ratios,
                           wspace=0,
@@ -135,6 +164,26 @@ def plot_prediction(
 
 
     dose_im = None  # Store dose image for colorbar
+    source_axes = {}  # Store axes for drawing connection lines
+
+    # Zoom window computation (based on the third row view)
+    zoom_orientation = orientations[2]
+    z_idx = slice_indices[zoom_orientation]
+    m_slice = get_slice(mask, zoom_orientation, z_idx)
+    mask_coords = np.argwhere(m_slice > 0)
+    if len(mask_coords) > 0:
+        ymin, xmin = mask_coords.min(axis=0)
+        ymax, xmax = mask_coords.max(axis=0)
+        cy, cx = (ymin + ymax) // 2, (xmin + xmax) // 2
+    else:
+        cy, cx = m_slice.shape[0] // 2, m_slice.shape[1] // 2
+    
+    # Define zoom crop (e.g. 80x80 box for common brain sizes)
+    crop_size = int(0.4 * min(m_slice.shape))
+    y0, y1 = cy - crop_size // 2, cy + crop_size // 2
+    x0, x1 = cx - crop_size // 2, cx + crop_size // 2
+    y0, y1 = max(0, y0), min(m_slice.shape[0], y1)
+    x0, x1 = max(0, x0), min(m_slice.shape[1], x1)
 
     for row_idx, orientation in enumerate(orientations):
         idx = slice_indices[orientation]
@@ -155,20 +204,26 @@ def plot_prediction(
                 masked_slice[mask_slice == 0] = np.nan
 
                 valid_values = masked_slice[~np.isnan(masked_slice)]
-                if len(valid_values) > 0:
-                    vmin, vmax = valid_values.min(), valid_values.max()
-                    # Guard against vmin == vmax (uniform dose)
-                    if vmin == vmax:
-                        vmax = vmin + 1
-                else:
-                    vmin, vmax = 0, 1
+                # Fix vmin and vmax for dose map
+                vmin, vmax = 0, 64
 
                 dose_im = ax.imshow(masked_slice, cmap=dose_cmap, aspect='equal', vmin=vmin, vmax=vmax)
             else:
                 vmin, vmax = (None, None)
                 if vmin_vmax_scans and key in vmin_vmax_scans:
                     vmin, vmax = vmin_vmax_scans[key]
+                
+                # Mask predicted scan to remove background noise
+                if key == 'Predicted Follow-up Scan':
+                    slice_ = slice_ * (mask_slice > 0)
+
                 ax.imshow(slice_, cmap=scan_cmap, aspect='equal', vmin=vmin, vmax=vmax)
+            
+            # Add red rectangle on source row (the 3rd anatomical row) for scans
+            if row_idx == 2 and key != 'Dose Map':
+                rect = Rectangle((x0, y0), x1-x0, y1-y0, linewidth=1, edgecolor='red', facecolor='none')
+                ax.add_patch(rect)
+                source_axes[key] = ax
 
             # Column titles only on first row
             if row_idx == 0:
@@ -177,16 +232,86 @@ def plot_prediction(
             ax.set_facecolor(background)
             ax.axis('off')
 
-
-
-    # Add horizontal colorbar below the dose map column
+    # Add horizontal colorbar below the dose map column (Row 3, column 1)
     if colorbar and dose_im is not None:
-        cbar_ax = fig.add_subplot(gs[3, 1])  # Row 3, column 1 (dose column)
+        cbar_area_ax = fig.add_subplot(gs[3, 1])  # Row 3, column 1 (dose column)
+        cbar_area_ax.axis('off')
+        
+        # Use inset_axes to make the colorbar thinner and leave room for ticks below it
+        cbar_ax = inset_axes(cbar_area_ax,
+                             width="100%", 
+                             height=0.1, # Explicit thin height in inches
+                             loc='center', # Center it to allow margin above and below
+                             borderpad=0)
+                             
         cbar = plt.colorbar(dose_im, cax=cbar_ax, orientation='horizontal')
 
-        cbar.ax.tick_params(colors=text_color, labelsize=font_size-4, width=0.5, length=3)
-        cbar.locator = plt.MaxNLocator(nbins=5)
-        cbar.update_ticks()
+        cbar.ax.tick_params(colors=text_color, labelsize=font_size-4, width=0.5, length=3, pad=2)
+        
+        # Put colorbar on top of connection lines
+        cbar_ax.set_zorder(10)
+        
+        # Add a background rectangle to cover the colorbar and its ticks cleanly
+        bg_rect = Rectangle((-0.05, -2.5), 1.1, 4.0, transform=cbar_ax.transAxes, 
+                            facecolor=background, edgecolor='none', zorder=-1, clip_on=False)
+        cbar_ax.add_patch(bg_rect)
+        
+        cbar.set_ticks([0, 64])
+        cbar.set_ticklabels(['0Gy', '64Gy'])
+
+    # Add middle-centered zoomed row (Row 4)
+    # Keys to zoom: Baseline, Real, Predicted. These are indices 0, 2, 3 in expected_keys.
+    zoom_keys = ['Baseline Scan', 'Real Follow-up Scan', 'Predicted Follow-up Scan']
+    short_titles = ['Baseline', 'Real Follow-up', 'Predicted Follow-up']
+    
+    # Create subgridspec with 5 columns to 'squeeze' the 3 images in the center
+    gs_zoom = gridspec.GridSpecFromSubplotSpec(1, 5, subplot_spec=gs[4, :], 
+                                              width_ratios=[0.5, 1, 1, 1, 0.5],
+                                              wspace=0.02)
+    
+    for i, (key, title) in enumerate(zip(zoom_keys, short_titles)):
+        ax_zoom = fig.add_subplot(gs_zoom[0, i + 1])  # Use columns 1, 2, 3
+        data = images[key]
+        slice_full = get_slice(data, zoom_orientation, z_idx)
+        slice_crop = slice_full[y0:y1, x0:x1]
+        
+        # Apply clipping to crop too
+        if clip_range is not None:
+            slice_crop = np.clip(slice_crop, clip_range[0], clip_range[1])
+            
+        vmin, vmax = (None, None)
+        if vmin_vmax_scans and key in vmin_vmax_scans:
+            vmin, vmax = vmin_vmax_scans[key]
+        
+        ax_zoom.imshow(slice_crop, cmap=scan_cmap, aspect='equal', vmin=vmin, vmax=vmax)
+        
+        # Red border around zoom
+        for spine in ax_zoom.spines.values():
+            spine.set_edgecolor('red')
+            spine.set_linewidth(2)
+            spine.set_visible(True)
+        ax_zoom.set_xticks([])
+        ax_zoom.set_yticks([])
+        
+        # Title below
+        ax_zoom.set_xlabel(title, color=text_color, fontsize=font_size-2, labelpad=5)
+        ax_zoom.xaxis.set_label_position('bottom')
+        
+            # Draw connection lines from source to zoom
+        if key in source_axes:
+            src_ax = source_axes[key]
+            # Bottom-left of rect to top-left of zoom
+            con1 = ConnectionPatch(xyA=(x0, y1), xyB=(0, 1), coordsA="data", coordsB="axes fraction",
+                                  axesA=src_ax, axesB=ax_zoom, color="red", linestyle="--", linewidth=0.8)
+            # Bottom-right of rect to top-right of zoom
+            con2 = ConnectionPatch(xyA=(x1, y1), xyB=(1, 1), coordsA="data", coordsB="axes fraction",
+                                  axesA=src_ax, axesB=ax_zoom, color="red", linestyle="--", linewidth=0.8)
+            
+            # Put connection patches behind colorbar, but above images
+            # Default zorder for ConnectionPatch is usually 2 or 1.5. Let's just remove the 0.
+            
+            fig.add_artist(con1)
+            fig.add_artist(con2)
 
     # Save figure
     plt.savefig(output_path, facecolor=background, dpi=150, pad_inches=0)
@@ -206,7 +331,7 @@ def plot_jacobian(
     background: str = 'black',
     jac_vmin: float = -1.0,
     jac_vmax: float = 1.0,
-    jac_threshold: float = 0.1,
+    jac_threshold: float = 0.33,
 ):
     """
     Plots 3 medical images across 3 rows (axial, sagittal, coronal):
@@ -214,8 +339,8 @@ def plot_jacobian(
     Jacobian determinants are overlaid on Real and Predicted Follow-up images.
     
     Args:
-        file_paths_dict: Dict with keys 'Baseline Scan', 'Real Follow Up Scan', 
-                        'Predicted Follow Up Scan', 'Real Follow Up Jacobian', 'Predicted Follow Up Jacobian'
+        file_paths_dict: Dict with keys 'Baseline Scan', 'Real Follow-up Scan', 
+                        'Predicted Follow-up Scan', 'Real Follow-up Jacobian', 'Predicted Follow-up Jacobian'
         mask_path: Path to brain mask
         output_path: Output file path
         logger: Logger instance
@@ -230,8 +355,8 @@ def plot_jacobian(
     """
     
     # 3 columns: Baseline, Real Follow-up, Predicted Follow-up (no Dose Map)
-    expected_keys = ['Baseline Scan', 'Real Follow Up Scan', 'Predicted Follow Up Scan']
-    jacobian_keys = ['Real Follow Up Jacobian', 'Predicted Follow Up Jacobian']
+    expected_keys = ['Baseline Scan', 'Real Follow-up Scan', 'Predicted Follow-up Scan']
+    jacobian_keys = ['Real Follow-up Jacobian', 'Predicted Follow-up Jacobian']
     
     # Verify all required keys are present
     for key in expected_keys + jacobian_keys:
@@ -250,7 +375,8 @@ def plot_jacobian(
     jacobians = {}
     for key in jacobian_keys:
         if os.path.exists(file_paths_dict[key]):
-            jacobians[key] = nib.load(file_paths_dict[key]).get_fdata()
+            data = nib.load(file_paths_dict[key]).get_fdata()
+            jacobians[key] = np.clip(data, jac_vmin, jac_vmax)
         else:
             raise FileNotFoundError(f"File not found for {key}: {file_paths_dict[key]}")
     
@@ -259,8 +385,36 @@ def plot_jacobian(
         mask = nib.load(mask_path).get_fdata()
     else:
         mask = np.ones_like(list(images.values())[0])
+
+    # Crop arrays tightly around ROI (prioritize brain mask, fallback to baseline)
+    ref_for_crop = mask
+    if np.all(mask == 1) and 'Baseline Scan' in images:
+        ref_for_crop = images['Baseline Scan']
     
-    # Assume all images have the same shape
+    coords = np.argwhere(ref_for_crop > 0)
+    if len(coords) > 0:
+        h0, w0, d0 = coords.min(axis=0)
+        h1, w1, d1 = coords.max(axis=0)
+        
+        pad = 10 
+        orig_H, orig_W, orig_D = mask.shape
+        h0, h1 = max(0, h0 - pad), min(orig_H, h1 + pad + 1)
+        w0, w1 = max(0, w0 - pad), min(orig_W, w1 + pad + 1)
+        d0, d1 = max(0, d0 - pad), min(orig_D, d1 + pad + 1)
+        
+        mask = mask[h0:h1, w0:w1, d0:d1]
+        for key in images:
+            images[key] = images[key][h0:h1, w0:w1, d0:d1]
+        for key in jacobians:
+            jacobians[key] = jacobians[key][h0:h1, w0:w1, d0:d1]
+            
+        if slice_indices:
+            if 'axial' in slice_indices:
+                slice_indices['axial'] = max(0, min(d1-d0-1, slice_indices.get('axial', orig_D//2) - d0))
+            if 'sagittal' in slice_indices:
+                slice_indices['sagittal'] = max(0, min(w1-w0-1, slice_indices.get('sagittal', orig_W//2) - w0))
+            if 'coronal' in slice_indices:
+                slice_indices['coronal'] = max(0, min(h1-h0-1, slice_indices.get('coronal', orig_H//2) - h0))
     H, W, D = list(images.values())[0].shape
 
     # All 3 orientations
@@ -342,8 +496,8 @@ def plot_jacobian(
     
     # Map follow-up images to their corresponding Jacobians
     jac_mapping = {
-        'Real Follow Up Scan': 'Real Follow Up Jacobian',
-        'Predicted Follow Up Scan': 'Predicted Follow Up Jacobian',
+        'Real Follow-up Scan': 'Real Follow-up Jacobian',
+        'Predicted Follow-up Scan': 'Predicted Follow-up Jacobian',
     }
     
     
@@ -358,6 +512,10 @@ def plot_jacobian(
             data = images[key]
             slice_ = get_slice(data, orientation, idx)
 
+            # Mask predicted scan to remove background noise
+            if key == 'Predicted Follow-up Scan':
+                slice_ = slice_ * (mask_slice > 0)
+
             # Show grayscale background
             ax.imshow(slice_, cmap=scan_cmap, aspect='equal')
             
@@ -367,11 +525,9 @@ def plot_jacobian(
                 jac_data = jacobians[jac_key]
                 jac_slice = get_slice(jac_data, orientation, idx)
                 
-                # Clip to [vmin, vmax] range
-                jac_slice = np.clip(jac_slice, jac_vmin, jac_vmax)
-                
-                # Mask values near 1 (no change)
-                masked_jac = np.ma.masked_inside(jac_slice, 1 - jac_threshold, 1 + jac_threshold)
+                # Mask values near middle (no change)
+                middle_val = (jac_vmax + jac_vmin) / 2
+                masked_jac = np.ma.masked_inside(jac_slice, middle_val - jac_threshold, middle_val + jac_threshold)
                 
                 # Also mask outside the brain
                 masked_jac = np.ma.masked_where(mask_slice == 0, masked_jac)
@@ -402,8 +558,9 @@ def plot_jacobian(
         
         cbar = plt.colorbar(jac_im, cax=cbar_ax, orientation='horizontal')
         cbar.ax.tick_params(colors=text_color, labelsize=font_size-4, width=0.5, length=3, pad=2)
-        cbar.locator = plt.MaxNLocator(nbins=5)
-        cbar.update_ticks()
+        middle_val = (jac_vmax + jac_vmin) / 2
+        ticks = [jac_vmin, middle_val - jac_threshold, middle_val, middle_val + jac_threshold, jac_vmax]
+        cbar.set_ticks(ticks)
         cbar.set_label('Jacobian', fontsize=font_size-6, color=text_color, labelpad=2)
 
     # Save figure
@@ -449,7 +606,28 @@ def plot_segmentation(
         else:
             raise FileNotFoundError(f"File not found for {key}: {file_paths_dict[key]}")
     
-    # Assume all images have the same shape
+    # Crop arrays tightly around GT Segmentation
+    coords = np.argwhere(images['GT Segmentation'] > 0)
+    if len(coords) > 0:
+        h0, w0, d0 = coords.min(axis=0)
+        h1, w1, d1 = coords.max(axis=0)
+        
+        pad = 10 
+        orig_H, orig_W, orig_D = list(images.values())[0].shape
+        h0, h1 = max(0, h0 - pad), min(orig_H, h1 + pad + 1)
+        w0, w1 = max(0, w0 - pad), min(orig_W, w1 + pad + 1)
+        d0, d1 = max(0, d0 - pad), min(orig_D, d1 + pad + 1)
+        
+        for key in images:
+            images[key] = images[key][h0:h1, w0:w1, d0:d1]
+            
+        if slice_indices:
+            if 'axial' in slice_indices:
+                slice_indices['axial'] = max(0, min(d1-d0-1, slice_indices.get('axial', orig_D//2) - d0))
+            if 'sagittal' in slice_indices:
+                slice_indices['sagittal'] = max(0, min(w1-w0-1, slice_indices.get('sagittal', orig_W//2) - w0))
+            if 'coronal' in slice_indices:
+                slice_indices['coronal'] = max(0, min(h1-h0-1, slice_indices.get('coronal', orig_H//2) - h0))
     H, W, D = list(images.values())[0].shape
 
     # All 3 orientations
@@ -533,6 +711,11 @@ def plot_segmentation(
             ax = fig.add_subplot(gs[row_idx, i])
             data = images[key]
             slice_ = get_slice(data, orientation, idx)
+
+            # Mask predicted segmentation to remove background noise
+            if key == 'Predicted Segmentation':
+                gt_slice = get_slice(images['GT Segmentation'], orientation, idx)
+                slice_ = slice_ * (gt_slice > 0)
 
             # Display segmentation
             ax.imshow(slice_, cmap=seg_cmap, aspect='equal', vmin=0, vmax=3)
@@ -654,8 +837,8 @@ def plot_predictions(
         file_paths_dict = {
             "Baseline Scan": sample["baseline"],
             "Dose Map": sample["dose"],
-            "Real Follow Up Scan": sample["gt"],
-            "Predicted Follow Up Scan": sample["pred"],
+            "Real Follow-up Scan": sample["gt"],
+            "Predicted Follow-up Scan": sample["pred"],
         }
         
         plot_prediction(
@@ -690,8 +873,8 @@ def plot_predictions(
             # Add Jacobian paths to file_paths_dict
             jac_file_paths_dict = {
                 **file_paths_dict,
-                "Real Follow Up Jacobian": sample["gt_jac"],
-                "Predicted Follow Up Jacobian": sample["pred_jac"],
+                "Real Follow-up Jacobian": sample["gt_jac"],
+                "Predicted Follow-up Jacobian": sample["pred_jac"],
             }
             
             plot_jacobian(
