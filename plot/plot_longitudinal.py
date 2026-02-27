@@ -101,7 +101,7 @@ def _plot_subject(
     entries: list[dict],
     output_dir: str,
     pairs_per_row: int = 6,
-    font_size: int = 14,
+    font_size: int = 20,
     logger: logging.Logger | None = None,
 ) -> None:
     """Plot longitudinal real vs predicted scans for one subject.
@@ -145,21 +145,25 @@ def _plot_subject(
         return _load_and_crop_axial(path, h0, h1, w0, w1, d0, d1)
 
     # ------------------------------------------------------------------
-    # Build figure using the same GridSpec layout as the reference file
+    # Dynamic grid calculation to avoid empty space at the end
     # ------------------------------------------------------------------
     n_rows = (n_timepoints + pairs_per_row - 1) // pairs_per_row
+    cols = n_timepoints // n_rows
+    if cols == 0:
+        cols = 1
 
     plt.style.use("dark_background")
-    fig = plt.figure(figsize=(18, 7.5 * n_rows))
+    fig_width = max(6.0, cols * 3.0)
+    fig = plt.figure(figsize=(fig_width, 9.0 * n_rows))
     fig.patch.set_facecolor("black")
 
     outer_gs = GridSpec(n_rows, 1, figure=fig, hspace=0.2)
 
     for row_group in range(n_rows):
-        inner_gs = outer_gs[row_group].subgridspec(2, pairs_per_row, hspace=0, wspace=0)
+        inner_gs = outer_gs[row_group].subgridspec(2, cols, hspace=0, wspace=0)
 
-        for col in range(pairs_per_row):
-            idx = row_group * pairs_per_row + col
+        for col in range(cols):
+            idx = row_group * cols + col
 
             real_ax = fig.add_subplot(inner_gs[0, col])
             pred_ax = fig.add_subplot(inner_gs[1, col])
@@ -179,39 +183,33 @@ def _plot_subject(
                     fontsize=font_size, color="orange",
                 )
 
-            if idx < n_timepoints:
-                entry = entries[idx]
-                fu_time = int(entry.get("fu_time", 0))
-                real_path = entry.get("gt", "")
-                pred_path = entry.get("pred", "")
+            entry = entries[idx]
+            fu_time = int(entry.get("fu_time", 0))
+            real_path = entry.get("gt", "")
+            pred_path = entry.get("pred", "")
 
-                # Real Follow-Up
-                real_slice = get_axial_slice(real_path)
-                if real_slice is not None:
-                    real_ax.imshow(real_slice, cmap="gray")
-                else:
-                    real_ax.text(0.5, 0.5, "Real image\nnot found",
-                                 ha="center", va="center",
-                                 transform=real_ax.transAxes, color="white")
-                    real_ax.set_facecolor("black")
-                real_ax.set_title(f"Day {fu_time}", fontsize=font_size, color="white", pad=20)
-                real_ax.axis("off")
-
-                # Predicted Follow-Up
-                pred_slice = get_axial_slice(pred_path)
-                if pred_slice is not None:
-                    pred_ax.imshow(pred_slice, cmap="gray")
-                else:
-                    pred_ax.text(0.5, 0.5, "Predicted image\nnot found",
-                                 ha="center", va="center",
-                                 transform=pred_ax.transAxes, color="white")
-                    pred_ax.set_facecolor("black")
-                pred_ax.axis("off")
-
+            # Real Follow-Up
+            real_slice = get_axial_slice(real_path)
+            if real_slice is not None:
+                real_ax.imshow(real_slice, cmap="gray")
             else:
-                # Empty slot – hide axes so images stay left-aligned
-                real_ax.set_visible(False)
-                pred_ax.set_visible(False)
+                real_ax.text(0.5, 0.5, "Real image\nnot found",
+                             ha="center", va="center",
+                             transform=real_ax.transAxes, color="white")
+                real_ax.set_facecolor("black")
+            real_ax.set_title(f"Day {fu_time}", fontsize=font_size, color="white", pad=20)
+            real_ax.axis("off")
+
+            # Predicted Follow-Up
+            pred_slice = get_axial_slice(pred_path)
+            if pred_slice is not None:
+                pred_ax.imshow(pred_slice, cmap="gray")
+            else:
+                pred_ax.text(0.5, 0.5, "Predicted image\nnot found",
+                             ha="center", va="center",
+                             transform=pred_ax.transAxes, color="white")
+                pred_ax.set_facecolor("black")
+            pred_ax.axis("off")
 
     os.makedirs(output_dir, exist_ok=True)
     output_path = os.path.join(output_dir, f"{subject_id}_longitudinal.png")
@@ -233,7 +231,7 @@ def plot_longitudinal_predictions(
     args: Namespace,
     logger: logging.Logger,
     pairs_per_row: int = 6,
-    font_size: int = 14,
+    font_size: int = 20,
 ) -> None:
     """Generate one longitudinal plot per subject in the test dataloader.
 

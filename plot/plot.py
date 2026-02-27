@@ -13,13 +13,42 @@ from mpl_toolkits.axes_grid1.inset_locator import inset_axes
 from utils.visualizer import get_roi_mask_center_indices
 from monai.transforms import LoadImage
 
+def _wrap_title(title: str, max_chars: int = 12) -> str:
+    """Wraps title into multiple lines if it exceeds max_chars."""
+    if len(title) <= max_chars:
+        return title
+    
+    words = title.split(' ')
+    lines = []
+    current_line = []
+    current_length = 0
+    
+    for word in words:
+        if current_length + len(word) + (1 if current_line else 0) > max_chars:
+            if current_line:
+                lines.append(' '.join(current_line))
+                current_line = [word]
+                current_length = len(word)
+            else:
+                # Word itself is longer than max_chars
+                lines.append(word)
+                current_length = 0
+        else:
+            current_line.append(word)
+            current_length += len(word) + (1 if current_line else 0)
+            
+    if current_line:
+        lines.append(' '.join(current_line))
+        
+    return '\n'.join(lines)
+
 def plot_prediction(
     file_paths_dict: dict[str, str],
     mask_path: str,
     output_path: str,
     logger: logging.Logger,
     slice_indices: dict[str, int] = None,
-    font_size: int = 15,
+    font_size: int = 20,
     scan_cmap: str = 'gray',
     dose_cmap: str = 'jet',
     background: str = 'black',
@@ -35,7 +64,7 @@ def plot_prediction(
     """
 
     # Expected order of images
-    expected_keys = ['Baseline Scan', 'Dose Map', 'Real Follow-up Scan', 'Predicted Follow-up Scan']
+    expected_keys = ['Dose Map', 'Baseline Scan', 'Real Follow-up Scan', 'Predicted Follow-up Scan']
 
     # Verify all required keys are present
     for key in expected_keys:
@@ -136,8 +165,8 @@ def plot_prediction(
     # Figure height: sum of row heights (in inches) + zoom row + colorbar + minimal margins
     zoom_row_height_px = row_height_px[-1]  # Zoom the sagittal row
     cbar_height_inches = 1.2  # absolute height for colorbar strip, increased for more Y margins
-    top_margin_inches = 0.35   # minimal space for titles
-    bottom_margin_inches = 0.45  # Minimal space for bottom labels
+    top_margin_inches = 0.75   # Enough space so 2-line title isn't cut off
+    bottom_margin_inches = 0.75  # Enough space for zoom labels beneath
     grid_height = sum(rh * scale for rh in row_height_px) + (zoom_row_height_px * scale)
     fig_height = grid_height + cbar_height_inches + top_margin_inches + bottom_margin_inches
 
@@ -227,26 +256,26 @@ def plot_prediction(
 
             # Column titles only on first row
             if row_idx == 0:
-                ax.set_title(key, fontsize=font_size, color=text_color, pad=3)
+                ax.set_title(_wrap_title(key.replace(' Scan', '')), fontsize=font_size, color=text_color, pad=3)
 
             ax.set_facecolor(background)
             ax.axis('off')
 
-    # Add horizontal colorbar below the dose map column (Row 3, column 1)
+    # Add horizontal colorbar below the dose map column (Row 3, column 0)
     if colorbar and dose_im is not None:
-        cbar_area_ax = fig.add_subplot(gs[3, 1])  # Row 3, column 1 (dose column)
+        cbar_area_ax = fig.add_subplot(gs[3, 0])  # Row 3, column 0 (dose column)
         cbar_area_ax.axis('off')
         
         # Use inset_axes to make the colorbar thinner and leave room for ticks below it
         cbar_ax = inset_axes(cbar_area_ax,
-                             width="100%", 
+                             width="80%", 
                              height=0.1, # Explicit thin height in inches
                              loc='center', # Center it to allow margin above and below
                              borderpad=0)
                              
         cbar = plt.colorbar(dose_im, cax=cbar_ax, orientation='horizontal')
 
-        cbar.ax.tick_params(colors=text_color, labelsize=font_size-4, width=0.5, length=3, pad=2)
+        cbar.ax.tick_params(colors=text_color, labelsize=font_size-5, width=0.5, length=3, pad=2)
         
         # Put colorbar on top of connection lines
         cbar_ax.set_zorder(10)
@@ -257,20 +286,20 @@ def plot_prediction(
         cbar_ax.add_patch(bg_rect)
         
         cbar.set_ticks([0, 64])
-        cbar.set_ticklabels(['0Gy', '64Gy'])
+        cbar.set_ticklabels(['0 Gy', '64 Gy'])
+        # Adjust horizontal alignment to prevent cut-off at the edges
+        tick_labels = cbar.ax.get_xticklabels()
+        if len(tick_labels) >= 2:
+            tick_labels[0].set_ha('left')
+            tick_labels[-1].set_ha('right')
 
     # Add middle-centered zoomed row (Row 4)
-    # Keys to zoom: Baseline, Real, Predicted. These are indices 0, 2, 3 in expected_keys.
+    # Keys to zoom: Baseline, Real, Predicted. These are indices 1, 2, 3 in expected_keys.
     zoom_keys = ['Baseline Scan', 'Real Follow-up Scan', 'Predicted Follow-up Scan']
     short_titles = ['Baseline', 'Real Follow-up', 'Predicted Follow-up']
     
-    # Create subgridspec with 5 columns to 'squeeze' the 3 images in the center
-    gs_zoom = gridspec.GridSpecFromSubplotSpec(1, 5, subplot_spec=gs[4, :], 
-                                              width_ratios=[0.5, 1, 1, 1, 0.5],
-                                              wspace=0.02)
-    
     for i, (key, title) in enumerate(zip(zoom_keys, short_titles)):
-        ax_zoom = fig.add_subplot(gs_zoom[0, i + 1])  # Use columns 1, 2, 3
+        ax_zoom = fig.add_subplot(gs[4, i + 1])  # Use columns 1, 2, 3
         data = images[key]
         slice_full = get_slice(data, zoom_orientation, z_idx)
         slice_crop = slice_full[y0:y1, x0:x1]
@@ -294,7 +323,7 @@ def plot_prediction(
         ax_zoom.set_yticks([])
         
         # Title below
-        ax_zoom.set_xlabel(title, color=text_color, fontsize=font_size-2, labelpad=5)
+        ax_zoom.set_xlabel(_wrap_title(title), color=text_color, fontsize=font_size-2, labelpad=5)
         ax_zoom.xaxis.set_label_position('bottom')
         
             # Draw connection lines from source to zoom
@@ -306,9 +335,6 @@ def plot_prediction(
             # Bottom-right of rect to top-right of zoom
             con2 = ConnectionPatch(xyA=(x1, y1), xyB=(1, 1), coordsA="data", coordsB="axes fraction",
                                   axesA=src_ax, axesB=ax_zoom, color="red", linestyle="--", linewidth=0.8)
-            
-            # Put connection patches behind colorbar, but above images
-            # Default zorder for ConnectionPatch is usually 2 or 1.5. Let's just remove the 0.
             
             fig.add_artist(con1)
             fig.add_artist(con2)
@@ -325,7 +351,7 @@ def plot_jacobian(
     output_path: str,
     logger: logging.Logger,
     slice_indices: dict[str, int] = None,
-    font_size: int = 15,
+    font_size: int = 18,
     scan_cmap: str = 'gray',
     jac_cmap: str = 'jet',
     background: str = 'black',
@@ -457,36 +483,36 @@ def plot_jacobian(
     # Row heights in pixels (the height of each row's images)
     row_height_px = [slice_dims[o][0] for o in orientations]
 
-    # Figure width: 3 columns (tight, no gaps), each col_width inches
+    # Figure width: 3 columns (tight, no gaps), plus colorbar width
     scale = 0.015  # inches per pixel
     col_width = max_width_px * scale
-    fig_width = 3 * col_width
+    cbar_width_inches = 0.8  # Room for vertical colorbar
+    right_margin_inches = 0.6  # Room for colorbar labels to not get cut off
+    fig_width = 3 * col_width + cbar_width_inches + right_margin_inches
 
-    # Figure height: sum of row heights (in inches) + colorbar + minimal margins
-    cbar_height_inches = 0.20  # Increased to prevent label clipping
-    top_margin_inches = 0.35   # minimal space for titles
-    bottom_margin_inches = 0.25
+    # Figure height: sum of row heights (in inches) + minimal margins
+    top_margin_inches = 0.70   # Tight top margin for multiline titles
+    bottom_margin_inches = 0.35  # Tight bottom margin
     grid_height = sum(rh * scale for rh in row_height_px)
-    fig_height = grid_height + cbar_height_inches + top_margin_inches + bottom_margin_inches
+    fig_height = grid_height + top_margin_inches + bottom_margin_inches
 
     top = 1 - top_margin_inches / fig_height
-    bottom = (bottom_margin_inches + cbar_height_inches) / fig_height
+    bottom = bottom_margin_inches / fig_height
+    right = 1 - right_margin_inches / fig_width
 
-    # Height ratios: proportional to pixel heights for image rows, colorbar is fixed
-    # Convert cbar to the same units as the row pixel heights
-    cbar_ratio_in_px = cbar_height_inches / scale
-    height_ratios = row_height_px + [cbar_ratio_in_px]
+    # Height ratios: proportional to pixel heights for image rows
+    height_ratios = row_height_px
 
     # Create figure with specified background
     fig = plt.figure(figsize=(fig_width, fig_height), facecolor=background)
 
-    # Create GridSpec: 4 rows (3 image + 1 colorbar), 3 columns (tight)
-    gs = gridspec.GridSpec(4, 3, figure=fig,
-                          width_ratios=[1, 1, 1],
+    # Create GridSpec: 3 rows (image), 4 columns (3 images + 1 colorbar)
+    gs = gridspec.GridSpec(3, 4, figure=fig,
+                          width_ratios=[col_width, col_width, col_width, cbar_width_inches],
                           height_ratios=height_ratios,
                           wspace=0,
                           hspace=0,
-                          left=0.0, right=1.0,
+                          left=0.0, right=right,
                           top=top, bottom=bottom)
 
     text_color = 'white' if background == 'black' else 'black'
@@ -537,31 +563,32 @@ def plot_jacobian(
 
             # Column titles only on first row
             if row_idx == 0:
-                ax.set_title(key, fontsize=font_size, color=text_color, pad=3)
+                ax.set_title(_wrap_title(key.replace(' Scan', '')), fontsize=font_size, color=text_color, pad=3)
             ax.set_facecolor(background)
             ax.axis('off')
 
 
 
-    # Add narrow horizontal colorbar centered between Real and Predicted columns
+    # Add narrow vertical colorbar on the right side spanning most of the height
     if jac_im is not None:
-        # Create invisible dummy axis spanning columns 1-2 for positioning
-        dummy_ax = fig.add_subplot(gs[3, 1:3])
+        # Create invisible dummy axis spanning all rows in the last column
+        dummy_ax = fig.add_subplot(gs[:, 3])
         dummy_ax.axis('off')
         
         # Create narrow inset colorbar centered in the dummy axis
         cbar_ax = inset_axes(dummy_ax,
-                            width="50%",  # 50% of dummy axis width (= width of 1 scan)
-                            height="100%",  # Full height
+                            width=0.15,  # thin width in inches
+                            height="50%",  # mostly fills the height
                             loc='center',  # Center it
                             borderpad=0)
         
-        cbar = plt.colorbar(jac_im, cax=cbar_ax, orientation='horizontal')
-        cbar.ax.tick_params(colors=text_color, labelsize=font_size-4, width=0.5, length=3, pad=2)
+        cbar = plt.colorbar(jac_im, cax=cbar_ax, orientation='vertical')
+        cbar.ax.tick_params(colors=text_color, labelsize=font_size-5, width=0.5, length=3, pad=2)
         middle_val = (jac_vmax + jac_vmin) / 2
         ticks = [jac_vmin, middle_val - jac_threshold, middle_val, middle_val + jac_threshold, jac_vmax]
         cbar.set_ticks(ticks)
-        cbar.set_label('Jacobian', fontsize=font_size-6, color=text_color, labelpad=2)
+        cbar.set_ticklabels([f"{t:g}" for t in ticks])
+        cbar.set_label('log jacobian', fontsize=font_size-4, color=text_color, labelpad=2)
 
     # Save figure
     plt.savefig(output_path, facecolor=background, dpi=150, pad_inches=0)
@@ -574,7 +601,7 @@ def plot_segmentation(
     output_path: str,
     logger: logging.Logger,
     slice_indices: dict[str, int] = None,
-    font_size: int = 15,
+    font_size: int = 16,
     background: str = 'black',
 ):
     """
@@ -591,16 +618,17 @@ def plot_segmentation(
         background: Background color
     """
     
-    expected_keys = ['GT Segmentation', 'Predicted Segmentation']
+    expected_keys = ['GT Segmentation', 'Predicted Segmentation', 'Error Map']
+    file_keys = ['GT Segmentation', 'Predicted Segmentation']
     
-    # Verify all required keys are present
-    for key in expected_keys:
+    # Verify all required files are present
+    for key in file_keys:
         if key not in file_paths_dict:
             raise ValueError(f"Missing required key: {key}")
 
     # Load images
     images = {}
-    for key in expected_keys:
+    for key in file_keys:
         if os.path.exists(file_paths_dict[key]):
             images[key] = nib.load(file_paths_dict[key]).get_fdata()
         else:
@@ -670,14 +698,14 @@ def plot_segmentation(
     # Row heights in pixels (the height of each row's images)
     row_height_px = [slice_dims[o][0] for o in orientations]
 
-    # Figure width: 2 columns (segmentation), each col_width inches
+    # Figure width: 3 columns (segmentation), each col_width inches
     scale = 0.015  # inches per pixel
     col_width = max_width_px * scale
-    fig_width = 2 * col_width
+    fig_width = 3 * col_width
 
     # Figure height: sum of row heights (in inches) + minimal margins (no colorbar)
-    top_margin_inches = 0.35   # minimal space for titles
-    bottom_margin_inches = 0.05
+    top_margin_inches = 0.60   # Tight top margin for multiline titles
+    bottom_margin_inches = 0.05  # Minimal bottom margin for tight fit
     grid_height = sum(rh * scale for rh in row_height_px)
     fig_height = grid_height + top_margin_inches + bottom_margin_inches
 
@@ -690,9 +718,9 @@ def plot_segmentation(
     # Create figure with specified background
     fig = plt.figure(figsize=(fig_width, fig_height), facecolor=background)
 
-    # Create GridSpec: 3 rows, 2 columns (no colorbar row)
-    gs = gridspec.GridSpec(3, 2, figure=fig,
-                          width_ratios=[1, 1],
+    # Create GridSpec: 3 rows, 3 columns (no colorbar row)
+    gs = gridspec.GridSpec(3, 3, figure=fig,
+                          width_ratios=[1, 1, 1],
                           height_ratios=height_ratios,
                           wspace=0,
                           hspace=0,
@@ -709,20 +737,35 @@ def plot_segmentation(
 
         for i, key in enumerate(expected_keys):
             ax = fig.add_subplot(gs[row_idx, i])
-            data = images[key]
-            slice_ = get_slice(data, orientation, idx)
-
-            # Mask predicted segmentation to remove background noise
-            if key == 'Predicted Segmentation':
+            if key == 'Error Map':
                 gt_slice = get_slice(images['GT Segmentation'], orientation, idx)
-                slice_ = slice_ * (gt_slice > 0)
+                pred_slice = get_slice(images['Predicted Segmentation'], orientation, idx)
+                
+                diff_slice = np.zeros_like(gt_slice)
+                correct_mask = (gt_slice == pred_slice) & (gt_slice > 0)
+                error_mask = (gt_slice != pred_slice) & ((gt_slice > 0) | (pred_slice > 0))
+                
+                diff_slice[correct_mask] = 1 # Black for correct
+                diff_slice[error_mask] = 2   # Red for error
+                
+                diff_cmap = mcolors.ListedColormap(['black', 'black', '#FF0000'])
+                ax.imshow(diff_slice, cmap=diff_cmap, aspect='equal', vmin=0, vmax=2)
+            else:
+                data = images[key]
+                slice_ = get_slice(data, orientation, idx)
 
-            # Display segmentation
-            ax.imshow(slice_, cmap=seg_cmap, aspect='equal', vmin=0, vmax=3)
+                # Mask predicted segmentation to remove background noise
+                if key == 'Predicted Segmentation':
+                    gt_slice = get_slice(images['GT Segmentation'], orientation, idx)
+                    slice_ = slice_ * (gt_slice > 0)
+
+                # Display segmentation
+                ax.imshow(slice_, cmap=seg_cmap, aspect='equal', vmin=0, vmax=3)
 
             # Column titles only on first row
             if row_idx == 0:
-                ax.set_title(key, fontsize=font_size, color=text_color, pad=3)
+                title = 'Real Follow-up' if key == 'GT Segmentation' else 'Predicted Follow-up' if key == 'Predicted Segmentation' else key
+                ax.set_title(_wrap_title(title), fontsize=font_size, color=text_color, pad=3)
             ax.set_facecolor(background)
             ax.axis('off')
 
