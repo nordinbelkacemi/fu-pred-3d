@@ -154,9 +154,8 @@ def plot_image_quality_by_time(metrics_df: pd.DataFrame, output_dir: str, color:
 def plot_hippo_vol_by_time(metrics_df: pd.DataFrame, output_dir: str):
     """Plot hippocampus volumes (GT vs predicted) against follow-up time.
     
-    Creates two subplots (left and right hippocampus). Each shows GT volumes
-    and predicted volumes as scatter points, with vertical lines connecting
-    paired GT/pred for the same sample.
+    Creates one plot per patient. Each plot shows left (green) and right (red)
+    hippocampus volumes, with solid lines for GT and dashed lines for predicted.
     """
     plt.style.use('seaborn-v0_8-whitegrid')
     df = filter_df(metrics_df)
@@ -170,43 +169,44 @@ def plot_hippo_vol_by_time(metrics_df: pd.DataFrame, output_dir: str):
         print(f"Missing columns for hippocampus volume plot: {missing}")
         return
 
-    sides = [
-        ('Left Hippocampus', 'hippo_vol_left_gt', 'hippo_vol_left_pred'),
-        ('Right Hippocampus', 'hippo_vol_right_gt', 'hippo_vol_right_pred'),
-    ]
+    # Extract patient ID from pred_path (e.g. .../sub-01/ses-02/T1.nii.gz -> sub-01)
+    df = df.copy()
+    df['patient'] = df['pred_path'].apply(lambda p: Path(p).parent.parent.name)
     
-    gt_color = '#2563EB'    # blue
-    pred_color = '#DC2626'  # red
+    left_color = '#16A34A'   # green
+    right_color = '#DC2626'  # red
     
-    fig, axes = plt.subplots(1, 2, figsize=(14, 6))
-    fig.patch.set_facecolor('white')
-    fig.suptitle('Hippocampus Volumes by Follow-up Time', fontsize=18, fontweight='bold', y=1.02)
-    
-    for ax, (title, gt_col, pred_col) in zip(axes, sides):
-        fu = df['fu_time'].values
-        gt_vals = df[gt_col].values
-        pred_vals = df[pred_col].values
+    for patient_id, patient_df in df.groupby('patient'):
+        patient_df = patient_df.sort_values('fu_time')
+        fu = patient_df['fu_time'].values
         
-        # Vertical lines connecting GT and pred for each sample
-        for t, g, p in zip(fu, gt_vals, pred_vals):
-            ax.plot([t, t], [g, p], color='gray', linewidth=0.8, alpha=0.5, zorder=1)
+        fig, ax = plt.subplots(figsize=(8, 5))
+        fig.patch.set_facecolor('white')
+        fig.suptitle(f'Hippocampus Volumes — {patient_id}', fontsize=16, fontweight='bold')
         
-        # Scatter points
-        ax.scatter(fu, gt_vals, color=gt_color, s=40, label='Ground Truth', zorder=2, alpha=0.8)
-        ax.scatter(fu, pred_vals, color=pred_color, s=40, label='Predicted', zorder=2, alpha=0.8, marker='x')
+        # Left hippocampus (green): solid=GT, dashed=pred
+        ax.plot(fu, patient_df['hippo_vol_left_gt'].values, color=left_color,
+                linestyle='-', linewidth=2, marker='o', markersize=5, label='Left GT')
+        ax.plot(fu, patient_df['hippo_vol_left_pred'].values, color=left_color,
+                linestyle='--', linewidth=2, marker='x', markersize=6, label='Left Pred')
         
-        ax.set_title(title, fontweight='bold', fontsize=14, pad=10)
+        # Right hippocampus (red): solid=GT, dashed=pred
+        ax.plot(fu, patient_df['hippo_vol_right_gt'].values, color=right_color,
+                linestyle='-', linewidth=2, marker='o', markersize=5, label='Right GT')
+        ax.plot(fu, patient_df['hippo_vol_right_pred'].values, color=right_color,
+                linestyle='--', linewidth=2, marker='x', markersize=6, label='Right Pred')
+        
         ax.set_xlabel('Days after treatment', fontsize=12, fontweight='bold')
         ax.set_ylabel('Volume (mm³)', fontsize=12, fontweight='bold')
         ax.legend(fontsize=11, framealpha=0.9)
         ax.tick_params(labelsize=11)
         style_axis(ax)
-    
-    plt.tight_layout()
-    output_path = str(Path(output_dir) / 'hippo_vol_by_time.png')
-    plt.savefig(output_path, dpi=300, bbox_inches='tight', facecolor='white')
-    plt.close()
-    print(f"Saved hippocampus volume plot to {output_path}")
+        
+        plt.tight_layout()
+        output_path = str(Path(output_dir) / f'hippo_vol_{patient_id}.png')
+        plt.savefig(output_path, dpi=300, bbox_inches='tight', facecolor='white')
+        plt.close()
+        print(f"Saved hippocampus volume plot to {output_path}")
 
 
 def plot_all_metrics_summary(metrics_df: pd.DataFrame, output_dir: str, color: str = '#1E3A8A'):
