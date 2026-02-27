@@ -66,7 +66,7 @@ def evaluate_predictions(
             dist.barrier()
     
     logger.info(f"Computing metrics for {len(eval_datalist)} samples")
-    results = compute_metrics(eval_datalist, metrics, logger)
+    results = compute_metrics(eval_datalist, metrics, args, logger)
     
     if dist.is_initialized():
         results = gather_results(results)
@@ -79,6 +79,7 @@ def evaluate_predictions(
 def compute_metrics(
     datalist: list[dict],
     metric_names: list[str],
+    args,
     logger: Logger,
 ) -> list[dict]:
     """Compute metrics for all samples using registered metrics.
@@ -92,7 +93,7 @@ def compute_metrics(
         logger.info(f"Computing metrics for sample {idx + 1}/{len(datalist)}")
         
         paths = flatten_metric_input_paths(sample, metrics)
-        data = load_data(paths)
+        data = load_data(paths, args)
         
         result = {"pred_path": paths.get("pred", list(paths.values())[0])}
         
