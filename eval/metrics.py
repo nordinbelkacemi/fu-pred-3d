@@ -20,6 +20,11 @@ from torchmetrics.functional.image import (
 )
 from torchmetrics.functional.segmentation import dice_score as dice
 
+from monai.transforms import ResizeWithPadOrCrop
+
+
+DIMS_2D = (216, 182)
+
 
 def ensure_masked(input_path: str, mask_path: str, output_path: str, logger: Logger) -> None:
     """Create masked version of input if it doesn't exist."""
@@ -90,21 +95,37 @@ class MSE(Metric):
     name = "mse"
     
     def compute(self, data):
-        return {"mse": mse(data["pred"], data["gt"]).item()}
+        pred_3d = data["pred"]
+        gt_3d = data["gt"]
+        val_3d = mse(pred_3d, gt_3d).item()
+        
+        pred_2d = ResizeWithPadOrCrop(spatial_size=(*DIMS_2D, -1))(data["pred"])
+        gt_2d = ResizeWithPadOrCrop(spatial_size=(*DIMS_2D, -1))(data["gt"])
+        val_2d = mse(pred_2d, gt_2d).item()
+        
+        return {"mse_2d": val_2d, "mse_3d": val_3d}
 
 
 class PSNR(Metric):
     name = "psnr"
     
     def compute(self, data):
-        return {"psnr": psnr(data["pred"], data["gt"], data_range=1.0).item()}
+        pred_3d = data["pred"]
+        gt_3d = data["gt"]
+        val_3d = psnr(pred_3d, gt_3d, data_range=1.0).item()
+        
+        pred_2d = ResizeWithPadOrCrop(spatial_size=(*DIMS_2D, -1))(data["pred"])
+        gt_2d = ResizeWithPadOrCrop(spatial_size=(*DIMS_2D, -1))(data["gt"])
+        val_2d = psnr(pred_2d, gt_2d, data_range=1.0).item()
+        
+        return {"psnr_2d": val_2d, "psnr_3d": val_3d}
 
 
 class SSIM(Metric):
     name = "ssim"
     
     def compute(self, data):
-        device = torch.device('mps' if torch.backends.mps.is_available() else 'cpu')
+        device = torch.device('cuda' if torch.cuda.is_available() else 'mps' if torch.backends.mps.is_available() else 'cpu')
         
         # --- 3D SSIM ---
         # We need (1, 1, H, W, D) for real True 3D SSIM.
@@ -116,9 +137,13 @@ class SSIM(Metric):
             val_3d = ssim(pred_3d, gt_3d).item()
             
         # --- 2D SSIM ---
+        # Crop to 2D model dimensions: 216 x 182 for each axial slice.
+        pred_2d = ResizeWithPadOrCrop(spatial_size=(*DIMS_2D, -1))(data["pred"])
+        gt_2d = ResizeWithPadOrCrop(spatial_size=(*DIMS_2D, -1))(data["gt"])
+
         # For 2D: (1, H, W, D) -> (D, 1, H, W), treat depth slices as batch
-        pred_2d = data["pred"].permute(3, 0, 1, 2).to(device)
-        gt_2d = data["gt"].permute(3, 0, 1, 2).to(device)
+        pred_2d = pred_2d.permute(3, 0, 1, 2).to(device)
+        gt_2d = gt_2d.permute(3, 0, 1, 2).to(device)
         
         with torch.inference_mode():
             val_2d = ssim(pred_2d, gt_2d).item()
