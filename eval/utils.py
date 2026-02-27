@@ -31,6 +31,12 @@ def load_data(paths: dict) -> dict:
                 ScaleIntensityd(keys=["gt"], minv=0.0, maxv=1.0),
             ])
         data = Compose(transforms)(image_paths)
+        
+        # Crop all images to take only axial slices 40 to 142
+        # This throws away background voxels before computing any metric
+        for k in keys:
+            if hasattr(data[k], "shape") and len(data[k].shape) >= 4:
+                data[k] = data[k][..., 40:142].contiguous()
     
     # Load CSVs with pandas
     for key, path in csv_paths.items():

@@ -6,6 +6,7 @@ from typing import ClassVar
 
 import nibabel as nib
 import numpy as np
+import torch
 
 from eval.utils import run_apptainer_cmd
 
@@ -103,10 +104,26 @@ class SSIM(Metric):
     name = "ssim"
     
     def compute(self, data):
-        # For 3D: (1, H, W, D) -> (D, 1, H, W), treat depth slices as batch
-        pred_ssim = data["pred"].permute(3, 0, 1, 2)
-        gt_ssim = data["gt"].permute(3, 0, 1, 2)
-        return {"ssim": ssim(pred_ssim, gt_ssim).item()}
+        device = torch.device('mps' if torch.backends.mps.is_available() else 'cpu')
+        
+        # --- 3D SSIM ---
+        # We need (1, 1, H, W, D) for real True 3D SSIM.
+        # data["pred"] is usually (1, H, W, D), so we add the batch dimension.
+        pred_3d = data["pred"].unsqueeze(0).to(device)
+        gt_3d = data["gt"].unsqueeze(0).to(device)
+        
+        with torch.inference_mode():
+            val_3d = ssim(pred_3d, gt_3d).item()
+            
+        # --- 2D SSIM ---
+        # For 2D: (1, H, W, D) -> (D, 1, H, W), treat depth slices as batch
+        pred_2d = data["pred"].permute(3, 0, 1, 2).to(device)
+        gt_2d = data["gt"].permute(3, 0, 1, 2).to(device)
+        
+        with torch.inference_mode():
+            val_2d = ssim(pred_2d, gt_2d).item()
+            
+        return {"ssim_2d": val_2d, "ssim_3d": val_3d}
 
 
 class Dice(Metric):
