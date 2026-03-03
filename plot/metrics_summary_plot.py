@@ -169,29 +169,76 @@ def plot_hippo_vol_by_time(metrics_df: pd.DataFrame, output_dir: str):
         print(f"Missing columns for hippocampus volume plot: {missing}")
         return
 
-    # Extract patient ID from pred_path (e.g. .../sub-01/ses-02/T1.nii.gz -> sub-01)
+    # Extract patient ID and run dir from pred_path
     df = df.copy()
-    df['patient'] = df['pred_path'].apply(lambda p: Path(p).parent.parent.name)
+    
+    def get_info(p):
+        path = Path(p)
+        try:
+            pred_idx = path.parts.index('predictions')
+            run_dir = Path(*path.parts[:pred_idx])
+            patient_id = path.parts[pred_idx + 1]
+            return pd.Series([patient_id, run_dir])
+        except ValueError:
+            return pd.Series([path.parent.parent.name, path.parents[3]])
+            
+    df[['patient', 'run_dir']] = df['pred_path'].apply(get_info)
     
     left_color = '#16A34A'   # green
     right_color = '#DC2626'  # red
+    
+    error_summary = []
     
     for patient_id, patient_df in df.groupby('patient'):
         patient_df = patient_df.sort_values('fu_time')
         fu = patient_df['fu_time'].values
         
+        # Calculate errors
+        err_left = patient_df['hippo_vol_left_pred'] - patient_df['hippo_vol_left_gt']
+        err_right = patient_df['hippo_vol_right_pred'] - patient_df['hippo_vol_right_gt']
+        rel_err_left = (err_left / patient_df['hippo_vol_left_gt']) * 100
+        rel_err_right = (err_right / patient_df['hippo_vol_right_gt']) * 100
+        patient_errors = pd.DataFrame({
+            'patient': patient_id,
+            'fu_time': fu,
+            'abs_diff_left': err_left.abs(),
+            'rel_diff_left_%': rel_err_left.abs(),
+            'abs_diff_right': err_right.abs(),
+            'rel_diff_right_%': rel_err_right.abs(),
+        })
+        error_summary.append(patient_errors)
+        
+        run_dir = patient_df['run_dir'].iloc[0]
+        left_txt = run_dir / patient_id / 'hippo-vol-left.txt'
+        right_txt = run_dir / patient_id / 'hippo-vol-right.txt'
+        
+        base_left, base_right = None, None
+        if left_txt.exists() and right_txt.exists():
+            base_left = float(left_txt.read_text().strip())
+            base_right = float(right_txt.read_text().strip())
+            
         fig, ax = plt.subplots(figsize=(8, 5))
         fig.patch.set_facecolor('white')
         fig.suptitle(f'Hippocampus Volumes — {patient_id}', fontsize=16, fontweight='bold')
         
+        # GT Arrays
+        if base_left is not None:
+            fu_gt = np.insert(fu, 0, 0)
+            vol_left_gt = np.insert(patient_df['hippo_vol_left_gt'].values, 0, base_left)
+            vol_right_gt = np.insert(patient_df['hippo_vol_right_gt'].values, 0, base_right)
+        else:
+            fu_gt = fu
+            vol_left_gt = patient_df['hippo_vol_left_gt'].values
+            vol_right_gt = patient_df['hippo_vol_right_gt'].values
+        
         # Left hippocampus (green): solid=GT, dashed=pred
-        ax.plot(fu, patient_df['hippo_vol_left_gt'].values, color=left_color,
+        ax.plot(fu_gt, vol_left_gt, color=left_color,
                 linestyle='-', linewidth=2, marker='o', markersize=5, label='Left GT')
         ax.plot(fu, patient_df['hippo_vol_left_pred'].values, color=left_color,
                 linestyle='--', linewidth=2, marker='x', markersize=6, label='Left Pred')
         
         # Right hippocampus (red): solid=GT, dashed=pred
-        ax.plot(fu, patient_df['hippo_vol_right_gt'].values, color=right_color,
+        ax.plot(fu_gt, vol_right_gt, color=right_color,
                 linestyle='-', linewidth=2, marker='o', markersize=5, label='Right GT')
         ax.plot(fu, patient_df['hippo_vol_right_pred'].values, color=right_color,
                 linestyle='--', linewidth=2, marker='x', markersize=6, label='Right Pred')
@@ -208,6 +255,13 @@ def plot_hippo_vol_by_time(metrics_df: pd.DataFrame, output_dir: str):
         plt.close()
         print(f"Saved hippocampus volume plot to {output_path}")
 
+    # Save error summary table
+    if error_summary:
+        error_df = pd.concat(error_summary)
+        error_df = error_df[['patient', 'fu_time', 'abs_diff_left', 'rel_diff_left_%', 'abs_diff_right', 'rel_diff_right_%']]
+        err_out = Path(output_dir) / 'hippo_volume_differences.csv'
+        error_df.to_csv(err_out, index=False, float_format="%.2f")
+        print(f"Saved hippocampus volume differences summary to {err_out}")
 
 def plot_all_metrics_summary(metrics_df: pd.DataFrame, output_dir: str, color: str = '#1E3A8A'):
     """Plot summary box plots for all metrics (not binned by time)."""

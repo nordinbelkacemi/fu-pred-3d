@@ -311,31 +311,36 @@ class HippocampusVolume(Metric):
         relative_path = gt_path.relative_to(Path(data_base_dir))
         stem = relative_path.stem.replace(".nii", "")
         seg_dir = Path(run_dir) / self.output_dir / relative_path.parent
+        patient_id = relative_path.parts[0]
+        patient_dir = Path(run_dir) / patient_id
 
         return {
             "pred_and_data_paths": {
                 **base["metric_input_paths"],
+                "baseline": sample["baseline"],
                 "pred_synthseg": str(seg_dir / f"{stem}_pred_synthseg.nii.gz"),
                 "gt_synthseg": str(seg_dir / f"{stem}_gt_synthseg.nii.gz"),
+                "baseline_synthseg": str(patient_dir / f"{patient_id}_baseline_synthseg.nii.gz"),
             },
             "metric_input_paths": {
                 "pred_vol_csv": str(seg_dir / f"{stem}_pred_synthseg.csv"),
                 "gt_vol_csv": str(seg_dir / f"{stem}_gt_synthseg.csv"),
+                "baseline_vol_csv": str(patient_dir / f"{patient_id}_baseline_synthseg.csv"),
             },
         }
 
     def compute_inputs(self, pred_and_data_paths, metric_input_paths, logger):
-        """Run mri_synthseg on pred and gt to produce segmentation NIfTIs and volume CSVs."""
-        seg_dir = Path(pred_and_data_paths["pred_synthseg"]).parent
-        seg_dir.mkdir(parents=True, exist_ok=True)
-
+        """Run mri_synthseg on pred and gt and baseline to produce segmentation NIfTIs and volume CSVs."""
         inputs = {
             "pred": pred_and_data_paths["pred"],
             "gt": pred_and_data_paths["gt"],
+            "baseline": pred_and_data_paths["baseline"],
         }
-        for key in ["pred", "gt"]:
+        for key in ["pred", "gt", "baseline"]:
             seg_path = pred_and_data_paths[f"{key}_synthseg"]
             vol_csv = metric_input_paths[f"{key}_vol_csv"]
+
+            Path(seg_path).parent.mkdir(parents=True, exist_ok=True)
 
             if Path(seg_path).exists() and Path(vol_csv).exists():
                 logger.info(f"SynthSeg outputs exist for {key}, skipping")
@@ -354,6 +359,18 @@ class HippocampusVolume(Metric):
                 logger,
             )
             logger.info(f"Saved {key} synthseg to {seg_path} and volumes to {vol_csv}")
+
+        # Baseline specific processing
+        patient_dir = Path(pred_and_data_paths["baseline_synthseg"]).parent
+        left_txt = patient_dir / "hippo-vol-left.txt"
+        right_txt = patient_dir / "hippo-vol-right.txt"
+
+        if not (left_txt.exists() and right_txt.exists()):
+            import pandas as pd
+            df = pd.read_csv(metric_input_paths["baseline_vol_csv"])
+            left_txt.write_text(str(df["left hippocampus"].iloc[0]))
+            right_txt.write_text(str(df["right hippocampus"].iloc[0]))
+            logger.info(f"Saved baseline hippocampus volumes to {patient_dir}")
 
     def compute(self, data):
         """Return left and right hippocampus volumes for pred and gt."""
