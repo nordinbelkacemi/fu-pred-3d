@@ -263,6 +263,12 @@ def plot_hippo_vol_by_time(metrics_df: pd.DataFrame, output_dir: str):
         error_df.to_csv(err_out, index=False, float_format="%.2f")
         print(f"Saved hippocampus volume differences summary to {err_out}")
 
+        # Save mean error summary table per patient
+        mean_error_df = error_df.drop(columns=['fu_time']).groupby('patient').mean().reset_index()
+        mean_err_out = Path(output_dir) / 'hippo_volume_differences_mean.csv'
+        mean_error_df.to_csv(mean_err_out, index=False, float_format="%.2f")
+        print(f"Saved mean hippocampus volume differences summary to {mean_err_out}")
+
 def plot_all_metrics_summary(metrics_df: pd.DataFrame, output_dir: str, color: str = '#1E3A8A'):
     """Plot summary box plots for all metrics (not binned by time)."""
     plt.style.use('seaborn-v0_8-whitegrid')
