@@ -312,7 +312,7 @@ class HippocampusVolume(Metric):
         stem = relative_path.stem.replace(".nii", "")
         seg_dir = Path(run_dir) / self.output_dir / relative_path.parent
         patient_id = relative_path.parts[0]
-        patient_dir = Path(run_dir) / patient_id
+        patient_dir = Path(run_dir) / self.output_dir / patient_id
 
         return {
             "pred_and_data_paths": {

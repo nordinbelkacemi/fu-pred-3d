@@ -209,8 +209,8 @@ def plot_hippo_vol_by_time(metrics_df: pd.DataFrame, output_dir: str):
         error_summary.append(patient_errors)
         
         run_dir = patient_df['run_dir'].iloc[0]
-        left_txt = run_dir / patient_id / 'hippo-vol-left.txt'
-        right_txt = run_dir / patient_id / 'hippo-vol-right.txt'
+        left_txt = run_dir / 'segmentations' / patient_id / 'hippo-vol-left.txt'
+        right_txt = run_dir / 'segmentations' / patient_id / 'hippo-vol-right.txt'
         
         base_left, base_right = None, None
         if left_txt.exists() and right_txt.exists():
