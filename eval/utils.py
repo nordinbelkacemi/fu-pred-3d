@@ -114,7 +114,8 @@ def get_transforms_3d(args: Namespace) -> Compose:
     """
     dim_3d = args.training_img_dim
     return Compose([
-        ResizeWithPadOrCrop(spatial_size=dim_3d)
+        ResizeWithPadOrCrop(spatial_size=dim_3d),
+        lambda x: x.contiguous()
     ])
 
 
@@ -132,5 +133,6 @@ def get_transforms_2d(args: Namespace) -> Compose:
         # Regular slicing along depth dimension (Z)
         lambda x: x[..., slice_start:slice_end],
         # ResizeWithPadOrCrop specifying -1 for Z means it won't be altered
-        ResizeWithPadOrCrop(spatial_size=(*dim_2d, -1))
+        ResizeWithPadOrCrop(spatial_size=(*dim_2d, -1)),
+        lambda x: x.contiguous()
     ])

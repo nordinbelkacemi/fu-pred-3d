@@ -84,6 +84,7 @@ def controlnet_infer(
 
     img = noise
     start_time = time.time()
+    denoising_start = start_time
 
     with torch.amp.autocast("cuda", enabled=True):
         for t, next_t in zip(all_timesteps, all_next_timesteps):
@@ -106,6 +107,8 @@ def controlnet_infer(
 
             img, _ = noise_scheduler.step(model_output, t, img, next_t)
 
+        denoising_end = time.time()
+
         del (
             unet_inputs,
             controlnet_inputs,
@@ -115,6 +118,8 @@ def controlnet_infer(
         )
         gc.collect()
         torch.cuda.empty_cache()
+
+        decoding_start = time.time()
 
         inferer = SlidingWindowInferer(
             roi_size=args.controlnet_infer["autoencoder_sliding_window_infer_size"],
@@ -132,7 +137,10 @@ def controlnet_infer(
         output = np.clip(output, 0, 1)
 
         end_time = time.time()
-        logger.info(f"Completed denoising + decoding in {end_time - start_time:.2f} seconds")
+        denoising_time = denoising_end - denoising_start
+        decoding_time = end_time - decoding_start
+        total_time = end_time - start_time
+        logger.info(f"Inference: total={total_time:.2f}s | denoising={denoising_time:.2f}s | decoding={decoding_time:.2f}s")
 
         torch.cuda.empty_cache()
     
