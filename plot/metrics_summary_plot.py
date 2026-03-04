@@ -246,6 +246,7 @@ def plot_hippo_vol_by_time(metrics_df: pd.DataFrame, output_dir: str):
         ax.set_xlabel('Days after treatment', fontsize=12, fontweight='bold')
         ax.set_ylabel('Volume (mm³)', fontsize=12, fontweight='bold')
         ax.legend(fontsize=11, framealpha=0.9)
+        ax.set_xlim(left=0)
         ax.tick_params(labelsize=11)
         style_axis(ax)
         
