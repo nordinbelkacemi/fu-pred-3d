@@ -25,11 +25,6 @@ from torchmetrics.functional.segmentation import dice_score as dice
 
 
 def ensure_masked(input_path: str, mask_path: str, output_path: str, logger: Logger) -> None:
-    """Create masked version of input if it doesn't exist."""
-    if Path(output_path).exists():
-        logger.info(f"Masked file exists: {output_path}")
-        return
-    
     img = nib.load(input_path)
     mask = nib.load(mask_path)
     
@@ -248,12 +243,7 @@ class JacobianMAE(Metric):
         }
     
     def compute_inputs(self, pred_and_data_paths, metric_input_paths, logger):
-        """Create masked pred if needed, then run registration and compute Jacobians."""
-        # Check if both jacobians already exist
-        if Path(metric_input_paths["pred_jac"]).exists() and Path(metric_input_paths["gt_jac"]).exists():
-            logger.info(f"Jacobians already exist, skipping computation")
-            return
-        
+        """Create masked pred, then run registration and compute Jacobians."""
         baseline = pred_and_data_paths["baseline"]
         jac_dir = Path(metric_input_paths["pred_jac"]).parent
         jac_dir.mkdir(parents=True, exist_ok=True)
