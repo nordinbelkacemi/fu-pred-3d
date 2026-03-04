@@ -9,6 +9,7 @@ from monai.transforms import (
     ClipIntensityPercentilesd,
     ScaleIntensityd,
     Compose,
+    ResizeWithPadOrCrop,
 )
 
 def load_data(paths: dict, args: Namespace) -> dict:
@@ -32,13 +33,6 @@ def load_data(paths: dict, args: Namespace) -> dict:
                 ScaleIntensityd(keys=["gt"], minv=0.0, maxv=1.0),
             ])
         data = Compose(transforms)(image_paths)
-        
-        # Crop all images to the configured axial slice range
-        # This throws away background voxels before computing any metric
-        start, end = args.controlnet_infer["metrics_slice_range"]
-        for k in keys:
-            if hasattr(data[k], "shape") and len(data[k].shape) >= 4:
-                data[k] = data[k][..., start:end].contiguous()
     
     # Load CSVs with pandas
     for key, path in csv_paths.items():
@@ -110,3 +104,33 @@ def run_apptainer_cmd(cmd: list[str], logger=None):
         if logger:
             logger.error(error_msg)
         raise subprocess.CalledProcessError(result.returncode, full_cmd, result.stdout, result.stderr)
+
+
+def get_transforms_3d(args: Namespace) -> Compose:
+    """
+    Returns transforms for 3D method evaluation.
+    Evaluates at the computed cropping resolution used for 3D training,
+    with no further slice range constraints.
+    """
+    dim_3d = args.training_img_dim
+    return Compose([
+        ResizeWithPadOrCrop(spatial_size=dim_3d)
+    ])
+
+
+def get_transforms_2d(args: Namespace) -> Compose:
+    """
+    Returns transforms for 2D slice-based method evaluation.
+    This involves cropping/padding to the UNet 2D spatial size
+    in the first two dimensions, and cropping the depth dimension
+    to a specific slice range.
+    """
+    dim_2d = args.controlnet_infer["metrics_2d_resolution"]
+    slice_start, slice_end = args.controlnet_infer["metrics_2d_slice_range"]
+    
+    return Compose([
+        # Regular slicing along depth dimension (Z)
+        lambda x: x[..., slice_start:slice_end],
+        # ResizeWithPadOrCrop specifying -1 for Z means it won't be altered
+        ResizeWithPadOrCrop(spatial_size=(*dim_2d, -1))
+    ])

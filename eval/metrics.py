@@ -20,10 +20,8 @@ from torchmetrics.functional.image import (
 )
 from torchmetrics.functional.segmentation import dice_score as dice
 
-from monai.transforms import ResizeWithPadOrCrop
 
 
-DIMS_2D = (216, 182)
 
 
 def ensure_masked(input_path: str, mask_path: str, output_path: str, logger: Logger) -> None:
@@ -87,20 +85,20 @@ class Metric(ABC):
         pass
     
     @abstractmethod
-    def compute(self, data: dict) -> dict:
+    def compute(self, data: dict, transforms: dict) -> dict:
         """Compute metric from loaded data and return {metric_name: value}."""
 
 
 class MSE(Metric):
     name = "mse"
     
-    def compute(self, data):
-        pred_3d = data["pred"]
-        gt_3d = data["gt"]
+    def compute(self, data, transforms):
+        pred_3d = transforms["3d"](data["pred"])
+        gt_3d = transforms["3d"](data["gt"])
         val_3d = mse(pred_3d, gt_3d).item()
         
-        pred_2d = ResizeWithPadOrCrop(spatial_size=(*DIMS_2D, -1))(data["pred"])
-        gt_2d = ResizeWithPadOrCrop(spatial_size=(*DIMS_2D, -1))(data["gt"])
+        pred_2d = transforms["2d"](data["pred"])
+        gt_2d = transforms["2d"](data["gt"])
         val_2d = mse(pred_2d, gt_2d).item()
         
         return {"mse_2d": val_2d, "mse_3d": val_3d}
@@ -109,13 +107,13 @@ class MSE(Metric):
 class PSNR(Metric):
     name = "psnr"
     
-    def compute(self, data):
-        pred_3d = data["pred"]
-        gt_3d = data["gt"]
+    def compute(self, data, transforms):
+        pred_3d = transforms["3d"](data["pred"])
+        gt_3d = transforms["3d"](data["gt"])
         val_3d = psnr(pred_3d, gt_3d, data_range=1.0).item()
         
-        pred_2d = ResizeWithPadOrCrop(spatial_size=(*DIMS_2D, -1))(data["pred"])
-        gt_2d = ResizeWithPadOrCrop(spatial_size=(*DIMS_2D, -1))(data["gt"])
+        pred_2d = transforms["2d"](data["pred"])
+        gt_2d = transforms["2d"](data["gt"])
         val_2d = psnr(pred_2d, gt_2d, data_range=1.0).item()
         
         return {"psnr_2d": val_2d, "psnr_3d": val_3d}
@@ -124,22 +122,25 @@ class PSNR(Metric):
 class SSIM(Metric):
     name = "ssim"
     
-    def compute(self, data):
+    def compute(self, data, transforms):
         device = torch.device('cuda' if torch.cuda.is_available() else 'mps' if torch.backends.mps.is_available() else 'cpu')
         
         # --- 3D SSIM ---
         # We need (1, 1, H, W, D) for real True 3D SSIM.
         # data["pred"] is usually (1, H, W, D), so we add the batch dimension.
-        pred_3d = data["pred"].unsqueeze(0).to(device)
-        gt_3d = data["gt"].unsqueeze(0).to(device)
+        pred_3d_tf = transforms["3d"](data["pred"])
+        gt_3d_tf = transforms["3d"](data["gt"])
+        
+        pred_3d = pred_3d_tf.unsqueeze(0).to(device)
+        gt_3d = gt_3d_tf.unsqueeze(0).to(device)
         
         with torch.inference_mode():
             val_3d = ssim(pred_3d, gt_3d).item()
             
         # --- 2D SSIM ---
-        # Crop to 2D model dimensions: 216 x 182 for each axial slice.
-        pred_2d = ResizeWithPadOrCrop(spatial_size=(*DIMS_2D, -1))(data["pred"])
-        gt_2d = ResizeWithPadOrCrop(spatial_size=(*DIMS_2D, -1))(data["gt"])
+        # Crop to 2D model dimensions
+        pred_2d = transforms["2d"](data["pred"])
+        gt_2d = transforms["2d"](data["gt"])
 
         # For 2D: (1, H, W, D) -> (D, 1, H, W), treat depth slices as batch
         pred_2d = pred_2d.permute(3, 0, 1, 2).to(device)
@@ -199,9 +200,9 @@ class Dice(Metric):
             run_apptainer_cmd(["fast", "-o", basename, inputs[key]], logger)
             logger.info(f"Saved {key}_seg to {output_path}")
     
-    def compute(self, data):
-        pred_seg = data["pred_seg"].long()
-        gt_seg = data["gt_seg"].long()
+    def compute(self, data, transforms):
+        pred_seg = transforms["3d"](data["pred_seg"]).long()
+        gt_seg = transforms["3d"](data["gt_seg"]).long()
         
         dice_scores = dice(
             pred_seg.unsqueeze(0),
@@ -292,8 +293,10 @@ class JacobianMAE(Metric):
             Path(disp_path).unlink(missing_ok=True)
             logger.info(f"Saved {key}_jac to {jac_path} (float32), removed displacement field")
     
-    def compute(self, data):
-        return {"jac_mae": mae(data["pred_jac"], data["gt_jac"]).item()}
+    def compute(self, data, transforms):
+        pred_jac = transforms["3d"](data["pred_jac"])
+        gt_jac = transforms["3d"](data["gt_jac"])
+        return {"jac_mae": mae(pred_jac, gt_jac).item()}
 
 
 class HippocampusVolume(Metric):
@@ -372,7 +375,7 @@ class HippocampusVolume(Metric):
             right_txt.write_text(str(df["right hippocampus"].iloc[0]))
             logger.info(f"Saved baseline hippocampus volumes to {patient_dir}")
 
-    def compute(self, data):
+    def compute(self, data, transforms):
         """Return left and right hippocampus volumes for pred and gt."""
         pred_vol = data["pred_vol_csv"]
         gt_vol = data["gt_vol_csv"]

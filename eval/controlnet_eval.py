@@ -13,7 +13,7 @@ import numpy as np
 
 from .metrics import Metric
 from .metrics_inputs import get_eval_datalist, compute_metrics_inputs
-from .utils import load_data, gather_results, flatten_metric_input_paths
+from .utils import load_data, gather_results, flatten_metric_input_paths, get_transforms_2d, get_transforms_3d
 
 
 def get_metrics_means(results_df: pd.DataFrame) -> dict[str, float]:
@@ -88,6 +88,11 @@ def compute_metrics(
     """
     metrics = [Metric.get(name)() for name in metric_names]
     
+    transforms = {
+        "3d": get_transforms_3d(args),
+        "2d": get_transforms_2d(args),
+    }
+
     results = []
     for idx, sample in enumerate(datalist):
         logger.info(f"Computing metrics for sample {idx + 1}/{len(datalist)}")
@@ -102,7 +107,7 @@ def compute_metrics(
             result["fu_time"] = sample["fu_time"]
         
         for metric in metrics:
-            result.update(metric.compute(data))
+            result.update(metric.compute(data, transforms))
         
         results.append(result)
     
