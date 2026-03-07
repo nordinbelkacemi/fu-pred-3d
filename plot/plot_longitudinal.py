@@ -212,7 +212,7 @@ def _plot_subject(
             pred_ax.axis("off")
 
     os.makedirs(output_dir, exist_ok=True)
-    output_path = os.path.join(output_dir, f"{subject_id}_longitudinal.png")
+    output_path = os.path.join(output_dir, f"{subject_id}_longitudinal.pdf")
     plt.savefig(output_path, dpi=150, bbox_inches="tight", facecolor="black")
     if logger:
         logger.info(f"Saved longitudinal plot: {output_path}")

@@ -251,7 +251,7 @@ def plot_hippo_vol_by_time(metrics_df: pd.DataFrame, output_dir: str):
         style_axis(ax)
         
         plt.tight_layout()
-        output_path = str(Path(output_dir) / f'hippo_vol_{patient_id}.png')
+        output_path = str(Path(output_dir) / f'hippo_vol_{patient_id}.pdf')
         plt.savefig(output_path, dpi=300, bbox_inches='tight', facecolor='white')
         plt.close()
         print(f"Saved hippocampus volume plot to {output_path}")

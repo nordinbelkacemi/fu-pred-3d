@@ -21,9 +21,6 @@ from torchmetrics.functional.image import (
 from torchmetrics.functional.segmentation import dice_score as dice
 
 
-
-
-
 def ensure_masked(input_path: str, mask_path: str, output_path: str, logger: Logger) -> None:
     img = nib.load(input_path)
     mask = nib.load(mask_path)

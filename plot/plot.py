@@ -48,7 +48,7 @@ def plot_prediction(
     output_path: str,
     logger: logging.Logger,
     slice_indices: dict[str, int] = None,
-    font_size: int = 20,
+    font_size: int = 14,
     scan_cmap: str = 'gray',
     dose_cmap: str = 'jet',
     background: str = 'black',
@@ -275,7 +275,7 @@ def plot_prediction(
                              
         cbar = plt.colorbar(dose_im, cax=cbar_ax, orientation='horizontal')
 
-        cbar.ax.tick_params(colors=text_color, labelsize=font_size-5, width=0.5, length=3, pad=2)
+        cbar.ax.tick_params(colors=text_color, labelsize=font_size-2, width=0.5, length=3, pad=2)
         
         # Put colorbar on top of connection lines
         cbar_ax.set_zorder(10)
@@ -323,7 +323,7 @@ def plot_prediction(
         ax_zoom.set_yticks([])
         
         # Title below
-        ax_zoom.set_xlabel(_wrap_title(title), color=text_color, fontsize=font_size-2, labelpad=5)
+        ax_zoom.set_xlabel(_wrap_title(title), color=text_color, fontsize=font_size, labelpad=5)
         ax_zoom.xaxis.set_label_position('bottom')
         
             # Draw connection lines from source to zoom
@@ -583,12 +583,12 @@ def plot_jacobian(
                             borderpad=0)
         
         cbar = plt.colorbar(jac_im, cax=cbar_ax, orientation='vertical')
-        cbar.ax.tick_params(colors=text_color, labelsize=font_size-5, width=0.5, length=3, pad=2)
+        cbar.ax.tick_params(colors=text_color, labelsize=font_size-3, width=0.5, length=3, pad=2)
         middle_val = (jac_vmax + jac_vmin) / 2
         ticks = [jac_vmin, middle_val - jac_threshold, middle_val, middle_val + jac_threshold, jac_vmax]
         cbar.set_ticks(ticks)
         cbar.set_ticklabels([f"{t:g}" for t in ticks])
-        cbar.set_label('log jacobian', fontsize=font_size-4, color=text_color, labelpad=2)
+        cbar.set_label('log jacobian det', fontsize=font_size-2, color=text_color, labelpad=2)
 
     # Save figure
     plt.savefig(output_path, facecolor=background, dpi=150, pad_inches=0)
@@ -873,8 +873,8 @@ def plot_predictions(
         plot_subdir.mkdir(exist_ok=True, parents=True)
 
         plot_paths = {
-            "middle_slices": str(plot_dir / relative_path).replace(".nii.gz", ".png"),
-            "tumor_slices": str(plot_dir / relative_path).replace(".nii.gz", "_t.png"),
+            "middle_slices": str(plot_dir / relative_path).replace(".nii.gz", ".pdf"),
+            "tumor_slices": str(plot_dir / relative_path).replace(".nii.gz", "_t.pdf"),
         }
 
         # Build plot_prediction inputs from sample
@@ -911,8 +911,8 @@ def plot_predictions(
         if gt_jac_exists and pred_jac_exists:
             logger.info(f"Jacobian files found, generating Jacobian plots...")
             
-            plot_paths["middle_slices_jac"] = str(plot_dir / relative_path).replace(".nii.gz", "_jac.png")
-            plot_paths["tumor_slices_jac"] = str(plot_dir / relative_path).replace(".nii.gz", "_t_jac.png")
+            plot_paths["middle_slices_jac"] = str(plot_dir / relative_path).replace(".nii.gz", "_jac.pdf")
+            plot_paths["tumor_slices_jac"] = str(plot_dir / relative_path).replace(".nii.gz", "_t_jac.pdf")
             
             # Add Jacobian paths to file_paths_dict
             jac_file_paths_dict = {
@@ -945,8 +945,8 @@ def plot_predictions(
         if gt_seg_exists and pred_seg_exists:
             logger.info(f"Segmentation files found, generating segmentation plots...")
             
-            plot_paths["middle_slices_seg"] = str(plot_dir / relative_path).replace(".nii.gz", "_seg.png")
-            plot_paths["tumor_slices_seg"] = str(plot_dir / relative_path).replace(".nii.gz", "_t_seg.png")
+            plot_paths["middle_slices_seg"] = str(plot_dir / relative_path).replace(".nii.gz", "_seg.pdf")
+            plot_paths["tumor_slices_seg"] = str(plot_dir / relative_path).replace(".nii.gz", "_t_seg.pdf")
             
             seg_file_paths_dict = {
                 "GT Segmentation": sample["gt_seg"],
