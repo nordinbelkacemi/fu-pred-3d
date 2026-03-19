@@ -894,13 +894,13 @@ def plot_predictions(
 
         # Tumor-centered slice
         roi_mask = LoadImage(ensure_channel_first=True)(sample["roi_mask"]).squeeze()
-        _, _, k = get_roi_mask_center_indices(roi_mask)
+        i, j, k = get_roi_mask_center_indices(roi_mask)
         
         plot_prediction(
             file_paths_dict=file_paths_dict,
             mask_path=sample["brain_mask"],
             output_path=plot_paths["tumor_slices"],
-            slice_indices={"axial": k},
+            slice_indices={"coronal": i, "sagittal": j, "axial": k},
             logger=logger,
         )
         
@@ -932,7 +932,7 @@ def plot_predictions(
                 file_paths_dict=jac_file_paths_dict,
                 mask_path=sample["brain_mask"],
                 output_path=plot_paths["tumor_slices_jac"],
-                slice_indices={"axial": k},
+                slice_indices={"coronal": i, "sagittal": j, "axial": k},
                 logger=logger,
             )
         else:
@@ -962,7 +962,7 @@ def plot_predictions(
             plot_segmentation(
                 file_paths_dict=seg_file_paths_dict,
                 output_path=plot_paths["tumor_slices_seg"],
-                slice_indices={"axial": k},
+                slice_indices={"coronal": i, "sagittal": j, "axial": k},
                 logger=logger,
             )
         else:
