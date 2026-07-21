@@ -1,4 +1,8 @@
-# MAISI (3D Model - Single Modality)
+# 3D-GlioPREDICT: 3D Latent Diffusion for Post-Radiotherapy Brain MRI Prediction in Patients with Glioma
+
+Official implementation of [**3D-GlioPREDICT**](https://arxiv.org/abs/2606.05113), a 3D latent diffusion model that predicts a patient's post-radiotherapy follow-up brain MRI from their baseline scan and planned radiation dose map.
+
+![Baseline, real follow-up, and predicted follow-up brain MRI alongside the radiotherapy dose map](assets/headline.png)
 
 ## Workflow
 
